@@ -4,6 +4,10 @@ metadata:
   name: {{ include "lomas.server.fullname" . }}
   labels:
     {{- include "lomas.server.labels" . | nindent 4 }}
+  {{- with .Values.server.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 spec:
   type: {{ .Values.server.service.type }}
   ports:

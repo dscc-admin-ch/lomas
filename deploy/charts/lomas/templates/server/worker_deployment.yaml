@@ -18,6 +18,12 @@ spec:
         {{- end }}
       labels:
         {{- include "lomas.worker.selectorLabels" . | nindent 8 }}
+        {{- with .Values.commonLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- with .Values.worker.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
     spec:
       serviceAccountName: {{ include "lomas.serviceAccountName" . }}
       automountServiceAccountToken: {{ .Values.server.serviceAccount.automountServiceAccountToken }}
@@ -52,6 +58,9 @@ spec:
             mountPath: /data
           {{- end }}
           {{- with include "lomas.caBundle.volumeMount" . }}{{ . | nindent 10 }}{{ end }}
+          {{- with .Values.worker.extraVolumeMounts }}
+          {{- toYaml . | nindent 10 }}
+          {{- end }}
         env:
           {{- include "lomas.commonEnv" . | nindent 10 }}
           # The worker reaches the server's admin API through the server service.
@@ -63,6 +72,13 @@ spec:
             value: {{ .Values.worker.config.loopInitDelay | quote }}
           - name: LOMAS_SERVER_WORKER_LOOP_MAX_DELAY
             value: {{ .Values.worker.config.loopMaxDelay | quote }}
+          {{- with .Values.worker.extraEnv }}
+          {{- toYaml . | nindent 10 }}
+          {{- end }}
+        {{- with .Values.worker.extraEnvFrom }}
+        envFrom:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
       volumes:
         - name: tmp
           emptyDir: {}
@@ -72,6 +88,9 @@ spec:
             claimName: {{ include "lomas.server.dataPVCName" . }}
         {{- end }}
         {{- with include "lomas.caBundle.volume" . }}{{ . | nindent 8 }}{{ end }}
+        {{- with .Values.worker.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- with .Values.worker.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

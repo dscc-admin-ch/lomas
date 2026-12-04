@@ -22,6 +22,12 @@ spec:
         {{- end }}
       labels:
         {{- include "lomas.server.selectorLabels" . | nindent 8 }}
+        {{- with .Values.commonLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- with .Values.server.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
     spec:
       serviceAccountName: {{ include "lomas.serviceAccountName" . }}
       automountServiceAccountToken: {{ .Values.server.serviceAccount.automountServiceAccountToken }}
@@ -88,6 +94,9 @@ spec:
             mountPath: /data
           {{- end }}
           {{- with include "lomas.caBundle.volumeMount" . }}{{ . | nindent 10 }}{{ end }}
+          {{- with .Values.server.extraVolumeMounts }}
+          {{- toYaml . | nindent 10 }}
+          {{- end }}
         env:
           {{- include "lomas.commonEnv" . | nindent 10 }}
           - name: LOMAS_SERVER_BIND_IP
@@ -135,6 +144,13 @@ spec:
           - name: LOMAS_SERVER_AUTHENTICATOR__QUERY_USERINFO
             value: {{ .Values.server.config.authenticator.queryUserinfo | quote }}
           {{- end }}
+          {{- with .Values.server.extraEnv }}
+          {{- toYaml . | nindent 10 }}
+          {{- end }}
+        {{- with .Values.server.extraEnvFrom }}
+        envFrom:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
       volumes:
         - name: tmp
           emptyDir: {}
@@ -152,6 +168,9 @@ spec:
             claimName: {{ include "lomas.server.backupPVCName" . }}
         {{- end }}
         {{- with include "lomas.caBundle.volume" . }}{{ . | nindent 8 }}{{ end }}
+        {{- with .Values.server.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- with .Values.server.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

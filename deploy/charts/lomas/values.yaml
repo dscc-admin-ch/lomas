@@ -16,6 +16,8 @@ global:
 
 nameOverride: ""
 fullnameOverride: ""
+# Labels added to every resource of the chart.
+commonLabels: {}
 
 # Lomas settings shared by the server and the worker
 ##########################################################################
@@ -141,6 +143,7 @@ server:
 
   service:
     type: ClusterIP
+    annotations: {}
     ports:
       user: 8080 # user API, exposed by the ingress / route
       admin: 8081 # admin API and worker API, cluster internal
@@ -214,6 +217,13 @@ server:
     # The server and the worker do not use the Kubernetes API. Enable if your cloud
     # identity setup (e.g. for S3 access) needs the service account token.
     automountServiceAccountToken: false
+  # Additional pod labels, environment and volumes (Kubernetes syntax), e.g. for
+  # lomas settings the chart does not expose (LOMAS_SERVER_<SETTING>).
+  podLabels: {}
+  extraEnv: []
+  extraEnvFrom: []
+  extraVolumes: []
+  extraVolumeMounts: []
   resources: {}
   podAnnotations: {}
   # Size limit of the /tmp emptyDir, the only writable path besides the volumes. The pod
@@ -261,6 +271,12 @@ worker:
   config:
     loopInitDelay: 0.5 # initial delay (s) for server polling
     loopMaxDelay: 5.0 # maximum delay (s) for server polling
+  # See server.podLabels.
+  podLabels: {}
+  extraEnv: []
+  extraEnvFrom: []
+  extraVolumes: []
+  extraVolumeMounts: []
   resources: {}
   podAnnotations: {}
   # Size limit of the /tmp emptyDir (see server.tmpSizeLimit). Query libraries may write

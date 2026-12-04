@@ -31,14 +31,30 @@ app.kubernetes.io/component: {{ include "lomas.server.name" . }}
 app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 {{- end }}
 
-{{/*Images: the worker falls back to the server image for each unset field.*/}}
+{{/*
+Images: "repository@digest" if a digest is set, else "repository:tag".
+The worker falls back to the server image for each unset field; it only inherits the
+server digest if it overrides neither repository nor tag (otherwise the digest would
+pin another image).
+*/}}
+{{- define "lomas.image" -}}
+{{- if .digest }}
+{{- printf "%s@%s" .repository .digest }}
+{{- else }}
+{{- printf "%s:%s" .repository (toString .tag) }}
+{{- end }}
+{{- end }}
 {{- define "lomas.server.image" -}}
-{{- printf "%s:%s" .Values.server.image.repository .Values.server.image.tag }}
+{{- include "lomas.image" .Values.server.image }}
 {{- end }}
 {{- define "lomas.worker.image" -}}
-{{- $repository := default .Values.server.image.repository .Values.worker.image.repository }}
-{{- $tag := default .Values.server.image.tag .Values.worker.image.tag }}
-{{- printf "%s:%s" $repository $tag }}
+{{- $server := .Values.server.image }}
+{{- $worker := .Values.worker.image }}
+{{- $digest := $worker.digest }}
+{{- if not (or $digest $worker.repository $worker.tag) }}
+{{- $digest = $server.digest }}
+{{- end }}
+{{- include "lomas.image" (dict "repository" (default $server.repository $worker.repository) "tag" (default $server.tag $worker.tag) "digest" $digest) }}
 {{- end }}
 {{- define "lomas.worker.imagePullPolicy" -}}
 {{- default .Values.server.image.pullPolicy .Values.worker.image.pullPolicy }}

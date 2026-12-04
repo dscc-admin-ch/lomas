@@ -149,6 +149,10 @@
                 "number"
               ]
             },
+            "digest": {
+              "type": "string",
+              "pattern": "^($|[a-z0-9]+:[a-f0-9]+)$"
+            },
             "pullPolicy": {
               "type": "string",
               "enum": [
@@ -613,6 +617,10 @@
                 "string",
                 "number"
               ]
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^($|[a-z0-9]+:[a-f0-9]+)$"
             },
             "pullPolicy": {
               "type": "string",

@@ -64,6 +64,8 @@ server:
   image:
     repository: dsccadminch/lomas-raw
     tag: latest
+    # Optional, e.g. "sha256:abc...": pins the image, the tag is then ignored.
+    digest: ""
     pullPolicy: Always
 
   config:
@@ -217,10 +219,12 @@ server:
 # Worker
 ##########################################################################
 worker:
-  # Each field falls back to the server image.
+  # Each field falls back to the server image. The server digest is only used if
+  # neither repository nor tag is set here.
   image:
     repository: ""
     tag: ""
+    digest: ""
     pullPolicy: ""
   replicaCount: 1
   # Defaults to config.jobExpirySeconds. Node drains, cluster upgrades or spot instances

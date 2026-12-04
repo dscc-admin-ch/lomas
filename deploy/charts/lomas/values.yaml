@@ -89,6 +89,27 @@ server:
     user: 48080
     admin: 48081
 
+  # Health probes on /live of the admin port, which also checks the user API (handler set
+  # by the chart; other fields are passed as is). The admin /live waits up to 2 s for the
+  # user API: keep timeoutSeconds above 2.
+  livenessProbe:
+    enabled: true
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # Readiness takes the server out of its service (ingress / route) while it fails.
+  readinessProbe:
+    enabled: true
+    periodSeconds: 10
+    timeoutSeconds: 5
+    failureThreshold: 3
+  # Startup holds the other probes until the server is up (here up to 150 s).
+  startupProbe:
+    enabled: true
+    periodSeconds: 5
+    timeoutSeconds: 5
+    failureThreshold: 30
+
   pvc:
     db: # SQLite admin database
       storageClassName: "" # cluster default if empty

@@ -1,7 +1,13 @@
-# General stuff
+# Default values: a production deployment of the lomas server and worker on a
+# standard Kubernetes cluster. Demo components (dex, dashboard, demo setup job,
+# observability stack) are disabled: see values-demo.yaml to enable them.
+
+# General
+##########################################################################
 global:
   imagePullSecrets: []
 
+  # Trusted CA bundle from a ConfigMap, mounted in the server, the worker and the dashboard.
   configCABundle:
     enabled: false
     name: ""
@@ -9,119 +15,142 @@ global:
     filename: ""
 
 nameOverride: ""
-fullnameOverride: "lomas"
+fullnameOverride: ""
 
-# Server / Worker
+# Lomas settings shared by the server and the worker
+##########################################################################
+config:
+  logLevel: "INFO"
+  lomasLogLevel: "DEBUG"
+  opendpFeatures: ["contrib", "idealized-numerics", "honest-but-curious"]
+
+  # API key the worker uses to authenticate to the server's admin port.
+  workerApiKey:
+    existingSecret: ""
+    existingSecretKey: ""
+    value: "" # required unless existingSecret is set
+
+  # Credentials to the private databases (read by the worker).
+  # Each entry is either an existing secret holding the JSON credentials under
+  # the key "private-db-credentials", or the credentials themselves:
+  # - existingSecret: "my-s3-credentials"
+  # - credentialsName: "s3"
+  #   dbType: "S3_DB"
+  #   accessKeyId: "abc"
+  #   secretAccessKey: "def"
+  privateDbCredentials: []
+
+  telemetry:
+    enabled: false
+    serviceName: lomas_server_app
+    serviceId: default-host
+    # OTLP collector. If empty, the collector deployed by this chart is used (requires otel.create).
+    collectorEndpoint: ""
+    # Only used with collectorEndpoint (the bundled collector is always reached without TLS).
+    collectorInsecure: false
+    collectorLogCorrelation: false
+
+# Server
 ##########################################################################
 server:
   image:
     repository: dsccadminch/lomas-raw
-    imagePullPolicy: Always
     tag: latest
+    pullPolicy: Always
 
-  initContainers:
-    image:
-      repository: busybox
-      tag: 1.38
-    resources: {}
-
-  # Runtime args for server
-  runtime_args:
-    log_level: "INFO"
-    lomas_log_level: "DEBUG"
-    user_host_port: "48080"
-    admin_host_port: "48081"
-    worker_api_key:
-      existingSecret: ""
-      existingKey: ""
-      value: "deadbear"
-    private_db_credentials:
-      # - existing_secret: "" # Set this if there is an existing secret.
-      # - credentials_name: "s3" # Or set the credentials directly.
-      #   db_type: "S3_DB"
-      #   access_key_id: "abc"
-      #   secret_access_key: "def"
-    opendp_features: ["contrib", "idealized-numerics", "honest-but-curious"]
-    telemetry:
-      enabled: false
-      service_name: lomas_server_app
-      service_id: default-host
-    root_path: "/"
-    time_attack:
+  config:
+    rootPath: "/"
+    timeAttack:
       method: "jitter" # or "stall"
       magnitude: 1
-    submit_limit: 300
+    submitLimit: 300
     bootstrap:
       existingSecret: ""
-      existingKey: ""
-      value: "deadbeef"
+      existingSecretKey: ""
+      value: "" # required unless existingSecret is set
     authenticator:
-      oidc_discovery_url: https://lomas-dex.example.com/.well-known/openid-configuration
-      query_userinfo: true
-      authentication_type: oidc
-    clean_admin_database: false # careful!
-    database_job_expiry_delay: "PT3M0S" # ISO 8601;
+      authenticationType: oidc # or free_pass
+      oidcDiscoveryUrl: https://lomas-dex.example.com/.well-known/openid-configuration
+      queryUserinfo: true
+    cleanAdminDatabase: false # careful!
+    databaseJobExpiryDelay: "PT3M0S" # ISO 8601
+    # Admin database backups go to S3 if enabled, otherwise to /backup (see pvc.backup).
     s3Backup:
-      enable: false # If not enabled, local path backup will be enabled (see pvc.backup)
+      enabled: false
       uri:
         existingSecret: ""
         existingSecretKey: ""
         value: ""
-    worker_loop_init_delay: "0.5"
-    worker_loop_max_delay: "5.0"
+
+  # Ports the server listens on, in the pod.
+  containerPorts:
+    user: 48080
+    admin: 48081
+
   pvc:
-    db: # used for sqlite admin db
-      storageClassName: "" # is not set if empty string
-      sizeLimit: 500Mi
-      sizeRequest: 500Mi
+    db: # SQLite admin database
+      storageClassName: "" # cluster default if empty
+      size: 500Mi
       accessMode: "ReadWriteOnce"
       persistence:
         # If set to "keep", sets the helm/resource-policy of the pvc to keep,
         # so that the pvc is not deleted across reinstalls.
         resourcePolicy: ""
-    backup: # used for local database backups
+    backup: # local admin database backups
       enabled: true
-      storageClassName: "" # is not set if empty string
-      sizeLimit: 2Gi
-      sizeRequest: 1Gi
+      storageClassName: ""
+      size: 1Gi
       accessMode: "ReadWriteOnce"
       persistence:
-        # If set to "keep", sets the helm/resource-policy of the pvc to keep,
-        # so that the pvc is not deleted across reinstalls.
         resourcePolicy: ""
-    data: # used for storing data (e.g. csv), mounted to /data at both server and worker.
+    data: # data (e.g. csv), mounted at /data in the server and the worker
       enabled: true
-      storageClassName: "" # is not set if empty string
-      sizeLimit: 2Gi
-      sizeRequest: 1Gi
+      storageClassName: ""
+      size: 1Gi
       accessMode: "ReadWriteMany"
       persistence:
-        # If set to "keep", sets the helm/resource-policy of the pvc to keep,
-        # so that the pvc is not deleted across reinstalls.
         resourcePolicy: ""
 
   service:
     type: ClusterIP
-    userPort: 8080
-    userPortName: user-http
-    adminPort: 8081
-    adminPortName: admin-http
+    ports:
+      user: 8080 # user API, exposed by the ingress / route
+      admin: 8081 # admin API and worker API, cluster internal
 
   ingress:
-    enabled: false
+    enabled: true
     className: "nginx"
     annotations:
       nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     hostname: "lomas.example.com"
-  # Openshift route for Openshift clusters.
+    tls:
+      enabled: false
+      secretName: "" # if empty, the ingress controller's default certificate is used
+
+  # OpenShift route, instead of the ingress on OpenShift clusters.
   route:
-    enabled: true
+    enabled: false
     annotations: {}
     hostname: "lomas.example.com"
     tls:
       insecureEdgeTerminationPolicy: Redirect
       termination: edge
 
+  # Restricts the admin port to the worker (and the dashboard and demo setup job
+  # if deployed by this chart). The user port stays open.
+  networkPolicy:
+    enabled: true
+    # Additional sources allowed on the admin port (NetworkPolicyPeer list), e.g.
+    # a dashboard in another namespace:
+    # - namespaceSelector:
+    #     matchLabels:
+    #       kubernetes.io/metadata.name: lomas-admin
+    #   podSelector:
+    #     matchLabels:
+    #       app.kubernetes.io/name: dashboard
+    adminExtraFrom: []
+
+  # Service account used by the server and the worker.
   serviceAccount:
     create: false
     annotations: {}
@@ -134,25 +163,35 @@ server:
   tolerations: []
   affinity: {}
 
+# Worker
+##########################################################################
 worker:
+  # Each field falls back to the server image.
+  image:
+    repository: ""
+    tag: ""
+    pullPolicy: ""
   replicaCount: 1
+  config:
+    loopInitDelay: 0.5 # initial delay (s) for server polling
+    loopMaxDelay: 5.0 # maximum delay (s) for server polling
   resources: {}
   podAnnotations: {}
   podSecurityContext: {}
+  securityContext: {}
   nodeSelector: {}
   tolerations: []
   affinity: {}
 
-# Lomas Administration
+# Lomas administration (demo)
 ##########################################################################
-
 demoSetupJob:
-  create: true
+  create: false
 
   image:
     repository: dsccadminch/lomas-raw
-    imagePullPolicy: Always
     tag: latest
+    pullPolicy: Always
 
   config:
     serverUrl: "https://lomas.example.com"
@@ -170,24 +209,24 @@ demoSetupJob:
   affinity: {}
 
 dashboard:
-  enabled: true
+  enabled: false
 
   image:
     repository: dsccadminch/lomas-raw
-    imagePullPolicy: Always
     tag: latest
+    pullPolicy: Always
 
   config:
-    # Specified here in case server ingress not managed by this chart.
+    # Server address reachable by the dashboard's users.
     serverUrl: "https://lomas.example.com/"
 
   serverConfig:
-    port: "8501"
+    port: 8501
     baseUrlPath: ""
 
   streamlitServerSecrets:
     existingSecret: ""
-    existingSecretKey: ""
+    existingSecretKey: "" # defaults to secrets.toml
     value: # Following in TOML format if stored in secret.
       auth:
         clientId: lomas_dashboard
@@ -202,17 +241,19 @@ dashboard:
   service:
     type: ClusterIP
     port: 80
-    portName: http
 
   ingress:
-    enabled: false
+    enabled: true
     className: "nginx"
     annotations:
       nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     hostname: "lomas-dashboard.example.com"
-  # Openshift route for Openshift clusters.
+    tls:
+      enabled: false
+      secretName: ""
+  # OpenShift route, instead of the ingress on OpenShift clusters.
   route:
-    enabled: true
+    enabled: false
     annotations: {}
     hostname: "lomas-dashboard.example.com"
     tls:
@@ -226,19 +267,12 @@ dashboard:
   resources: {}
   podAnnotations: {}
   podSecurityContext: {}
-    # fsGroup: 2000
   securityContext: {}
-    # capabilities:
-    #   drop:
-    #   - ALL
-    # readOnlyRootFilesystem: true
-    # runAsNonRoot: true
-    # runAsUser: 1000
   nodeSelector: {}
   tolerations: []
   affinity: {}
 
-# Loki
+# Loki (demo)
 ##########################################################################
 loki:
   create: false
@@ -249,11 +283,10 @@ loki:
 
   service:
     port: 3100
-    target_port: 3100
+    targetPort: 3100
     type: ClusterIP
 
-  fullnameOverride: "lomas-loki"
-
+  # Loki configuration (Loki's own keys).
   config:
     auth_enabled: false
     limits_config:
@@ -284,20 +317,18 @@ loki:
     pattern_ingester:
       enabled: true
 
+  podAnnotations: {}
   podSecurityContext: {}
     # fsGroup: 10001 # Match container group rights for volume access
   pvc:
-    storageClassName: "" # is not set if empty string
-    sizeLimit: 1Gi
-    sizeRequest: 1Gi
+    storageClassName: ""
+    size: 1Gi
     persistence:
-      # If set to "keep", sets the helm/resource-policy of the pvc to keep,
-      # so that the pvc is not deleted across reinstalls.
       resourcePolicy: ""
 
   resources: {}
 
-# Opentelemetry-Collector
+# OpenTelemetry collector (demo)
 ##########################################################################
 otel:
   create: false
@@ -307,8 +338,7 @@ otel:
   service:
     type: ClusterIP
     port: 4317
-    target_port: 4317
-  fullnameOverride: "lomas-otel"
+    targetPort: 4317
   config:
     processors:
       batch:
@@ -317,12 +347,14 @@ otel:
       prometheus:
         port: 8889
     extension:
-      health_check_port: 13133
-      pprof_port: 1777
-      zpages_port: 55679
+      healthCheckPort: 13133
+      pprofPort: 1777
+      zpagesPort: 55679
+  podAnnotations: {}
+  podSecurityContext: {}
   resources: {}
 
-# Prometheus
+# Prometheus (demo)
 ##########################################################################
 prometheus:
   create: false
@@ -331,25 +363,22 @@ prometheus:
     tag: v3.4.0
   service:
     port: 9091
-    target_port: 9091
+    targetPort: 9091
     type: ClusterIP
-  fullnameOverride: "lomas-prometheus"
   config:
-    scrape_interval: 5s
-    evaluation_interval: 5s
+    scrapeInterval: 5s
+    evaluationInterval: 5s
+  podAnnotations: {}
   podSecurityContext: {}
     # fsGroup: 10001 # Match container group rights for volume access
   pvc:
-    storageClassName: "" # is not set if empty string
-    sizeLimit: 1Gi
-    sizeRequest: 1Gi
+    storageClassName: ""
+    size: 1Gi
     persistence:
-      # If set to "keep", sets the helm/resource-policy of the pvc to keep,
-      # so that the pvc is not deleted across reinstalls.
       resourcePolicy: ""
   resources: {}
 
-# Tempo
+# Tempo (demo)
 ##########################################################################
 tempo:
   create: false
@@ -359,10 +388,9 @@ tempo:
   service:
     type: ClusterIP
     port: 3000
-    target_port: 3000
+    targetPort: 3000
 
-  fullnameOverride: "lomas-tempo"
-
+  # Tempo configuration (Tempo's own keys).
   config:
     stream_over_http_enabled: true
     receivers:
@@ -375,19 +403,17 @@ tempo:
         backend: local
         # traces will be stored in <basepath>/traces and wal will be in <basepath>/wal
         basepath: /var/tempo/
+  podAnnotations: {}
   podSecurityContext: {}
     # fsGroup: 10001 # Match container group rights for volume access
   pvc:
-    storageClassName: "" # is not set if empty string
-    sizeLimit: 1Gi
-    sizeRequest: 1Gi
+    storageClassName: ""
+    size: 1Gi
     persistence:
-      # If set to "keep", sets the helm/resource-policy of the pvc to keep,
-      # so that the pvc is not deleted across reinstalls.
       resourcePolicy: ""
   resources: {}
 
-# Grafana
+# Grafana (demo)
 ##########################################################################
 grafana:
   create: false
@@ -399,10 +425,9 @@ grafana:
   service:
     type: ClusterIP
     port: 3000
-    target_port: 3000
+    targetPort: 3000
 
-  fullnameOverride: "lomas-grafana-dashboard"
-
+  # Grafana datasource provisioning (Grafana's own keys).
   apiVersion: 1
   datasources:
     prometheus:
@@ -445,92 +470,32 @@ grafana:
         httpHeaderValue1: "tenant1"
 
   security:
-    admin_user: "admin"
-    admin_password: "admin"
+    adminUser: "admin"
+    adminPassword: "admin"
 
   ingress:
     enabled: true
     className: "nginx"
     annotations:
       nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
-    hostname: "example.com"
-  # Openshift route for Openshift clusters.
+    hostname: "lomas-grafana.example.com"
+    tls:
+      enabled: false
+      secretName: ""
+  # OpenShift route, instead of the ingress on OpenShift clusters.
   route:
     enabled: false
     annotations: {}
-    hostname: "example.com"
+    hostname: "lomas-grafana.example.com"
     tls:
       insecureEdgeTerminationPolicy: Redirect
       termination: edge
-  replicaCount: 1
+  podAnnotations: {}
+  podSecurityContext: {}
   resources: {}
 
 ##########################################################################
-# Lomas Chart Dependencies
+# Dex (chart dependency), for demo purposes only! See values-demo.yaml.
 ##########################################################################
-
-# Dex
-##########################################################################
-
-##########################################################################
-# ! For demo purposes only !
-##########################################################################
-
 dex:
-  create: true
-  fullnameOverride: "lomas-dex"
-
-  image:
-    pullPolicy: "IfNotPresent"
-    repository: "ghcr.io/dexidp/dex"
-    tag: ""
-
-  imagePullSecrets: []
-
-  ingress:
-    enabled: false
-    hosts:
-      - host: "lomas-dex.example.com"
-        paths:
-          - path: /
-            pathType: Prefix
-
-  route: # Route is implemented by lomas chart.
-    enabled: true
-    annotations: {}
-    hostname: "lomas-dex.example.com"
-    tls:
-      insecureEdgeTerminationPolicy: Redirect
-      termination: edge
-
-  rbac:
-    create: false
-  serviceAccount:
-    create: false
-  grpc:
-    enabled: true
-  service:
-    ports:
-      http:
-        port: 4445
-      grpc:
-        port: 4446
-  config:
-    storage:
-      type: "memory"
-    enablePasswordDB: true
-    issuer: https://lomas-dex.example.com
-    oauth2:
-      passwordConnector: local
-    staticClients:
-      - id: lomas_client
-        name: lomas_client
-        public: true
-        redirectURIs:
-          - /device/callback
-      - id: lomas_dashboard
-        name: lomas_dashboard
-        public: false
-        redirectURIs:
-          - https://lomas-dashboard.example.com/oauth2callback
-        secret: lomas_dashboard
+  create: false

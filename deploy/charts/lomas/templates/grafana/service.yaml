@@ -9,7 +9,7 @@ spec:
   type: {{ .Values.grafana.service.type }}
   ports:
   - port: {{ .Values.grafana.service.port}}
-    targetPort: {{ .Values.grafana.service.target_port }}
+    targetPort: {{ .Values.grafana.service.targetPort }}
     protocol: TCP
     name: http
   selector:

@@ -1,69 +1,33 @@
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: {{ include "lomas.server.dbPVCName" . }}
-  labels:
-    {{- include "lomas.server.labels" . | nindent 4 }}
-  annotations:
-    {{- if .Values.server.pvc.db.persistence.resourcePolicy }}
-    "helm.sh/resource-policy": {{ .Values.server.pvc.db.persistence.resourcePolicy }}
-    {{- end }}
-spec:
-  accessModes:
-    - {{ .Values.server.pvc.db.accessMode }}
-  {{- if .Values.server.pvc.db.storageClassName }}
-  storageClassName: {{ .Values.server.pvc.db.storageClassName | quote }}
-  {{- end }}
-  resources:
-    limits:
-      storage: {{ .Values.server.pvc.db.sizeLimit | quote }}
-    requests:
-      storage: {{ .Values.server.pvc.db.sizeRequest | quote }}
+{{- $pvcs := list (list "db" .Values.server.pvc.db true (include "lomas.server.dbPVCName" .)) }}
+{{- $pvcs = append $pvcs (list "data" .Values.server.pvc.data .Values.server.pvc.data.enabled (include "lomas.server.dataPVCName" .)) }}
+{{- $pvcs = append $pvcs (list "backup" .Values.server.pvc.backup .Values.server.pvc.backup.enabled (include "lomas.server.backupPVCName" .)) }}
+{{- range $pvcs }}
+{{- $pvc := index . 1 }}
+{{- if index . 2 }}
 ---
-{{- if .Values.server.pvc.data.enabled }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: {{ include "lomas.server.dataPVCName" . }}
+  name: {{ index . 3 }}
   labels:
-    {{- include "lomas.server.labels" . | nindent 4 }}
-  annotations:
-    {{- if .Values.server.pvc.data.persistence.resourcePolicy }}
-    "helm.sh/resource-policy": {{ .Values.server.pvc.data.persistence.resourcePolicy }}
+    {{- if eq (index . 0) "data" }}
+    {{- /* data is shared by the server and the worker */}}
+    {{- include "lomas.labels" $ | nindent 4 }}
+    {{- else }}
+    {{- include "lomas.server.labels" $ | nindent 4 }}
     {{- end }}
+  {{- with $pvc.persistence.resourcePolicy }}
+  annotations:
+    "helm.sh/resource-policy": {{ . | quote }}
+  {{- end }}
 spec:
   accessModes:
-    - {{ .Values.server.pvc.data.accessMode }}
-  {{- if .Values.server.pvc.data.storageClassName }}
-  storageClassName: {{ .Values.server.pvc.data.storageClassName | quote }}
+    - {{ $pvc.accessMode }}
+  {{- with $pvc.storageClassName }}
+  storageClassName: {{ . | quote }}
   {{- end }}
   resources:
-    limits:
-      storage: {{ .Values.server.pvc.data.sizeLimit | quote }}
     requests:
-      storage: {{ .Values.server.pvc.data.sizeRequest | quote }}
+      storage: {{ $pvc.size | quote }}
 {{- end }}
----
-{{- if .Values.server.pvc.backup.enabled }}
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: {{ include "lomas.server.backupPVCName" . }}
-  labels:
-    {{- include "lomas.server.labels" . | nindent 4 }}
-  annotations:
-    {{- if .Values.server.pvc.backup.persistence.resourcePolicy }}
-    "helm.sh/resource-policy": {{ .Values.server.pvc.backup.persistence.resourcePolicy }}
-    {{- end }}
-spec:
-  accessModes:
-    - {{ .Values.server.pvc.backup.accessMode }}
-  {{- if .Values.server.pvc.backup.storageClassName }}
-  storageClassName: {{ .Values.server.pvc.backup.storageClassName | quote }}
-  {{- end }}
-  resources:
-    limits:
-      storage: {{ .Values.server.pvc.backup.sizeLimit | quote }}
-    requests:
-      storage: {{ .Values.server.pvc.backup.sizeRequest | quote }}
 {{- end }}

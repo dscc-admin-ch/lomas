@@ -20,7 +20,9 @@ spec:
   to:
     kind: Service
     name: {{ $fullName }}
+  {{- with .Values.grafana.route.tls }}
   tls:
-    {{- toYaml .Values.grafana.route.tls | nindent 4 }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 {{- end }}
 {{- end }}

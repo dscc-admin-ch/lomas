@@ -35,35 +35,64 @@ The source code for the chart can be found in the project repository under `depl
 helm show values lomas/lomas-server > values.yaml
 ```
 
-Alternatively, copy the file from `deploy/charts/lomas/values.yaml` in the project repository. 3. **Update the values file:** You need to update at least the following urls for the chart to work: - `server.runtime_args.server.authenticator.oidc_discovery_url`, set this to your IdP's discovery url, or Dex's if enabled. - `server.ingress.hostname`: Choose a hostname supported by your cluster. - `demoSetupJob.configUrl`: Set this to the server hostname. - `dashboard.streamlitServerSecrets`: Set the `redirectUri`s address to the dashboard ingress and the `serverMetadataUrl` to your IdP's discovery endpoint. - `dashboard.ingress.hostname`: Choose a hostname supported by your cluster. - `dex.ingress.hosts.host`: Choose a hostname supported by your cluster. Reminder, Dex is only included for testing purposes, do not use in production! 4. **Install the chart:** Run
+Alternatively, copy the file from `deploy/charts/lomas/values.yaml` in the project repository. The default values deploy the server and the worker only, for a production deployment on a standard Kubernetes cluster.
 
-```.sh
-helm install lomas-sever lomas/lomas-server -f values.yaml
+3. **Update the values file:** You need to update at least the following for the chart to work:
+   - `server.config.authenticator.oidcDiscoveryUrl`: your IdP's discovery url.
+   - `server.ingress.hostname`: a hostname supported by your cluster (on OpenShift, use `server.route` instead of `server.ingress`).
+   - `server.config.bootstrap` and `config.workerApiKey`: they have no default and the installation fails until they are set, see [secret management](#kubernetes-secret-management). Use long random values, e.g. `openssl rand -hex 32`.
 
+4. **Install the chart:** Run
+
+```sh
+helm install lomas lomas/lomas-server -f values.yaml
 ```
 
-5. The chart's post-installation notes will show the server and dashboard urls. You can continue to the [administration section](../administration/index.md) for how to administer your Lomas instance.
+5. The chart's post-installation notes will show the server url. You can continue to the [administration section](../administration/index.md) for how to administer your Lomas instance.
+
+The chart ships a `values.schema.json`: unknown or misspelled keys in your values file are rejected at install time.
+
+## Demo deployment
+
+`deploy/charts/lomas/values-demo.yaml` enables all components on top of the defaults: Dex as identity provider, the administration dashboard, the demo setup job and the observability stack (OpenTelemetry collector, Prometheus, Loki, Tempo, Grafana). Replace the `example.com` hostnames, then:
+
+```sh
+helm install lomas lomas/lomas-server -f values-demo.yaml
+```
+
+Dex is only included for testing purposes, do not use it in production!
+
+## Production notes
+
+- **Single server replica:** the admin database is a SQLite file on a `ReadWriteOnce` volume, so the server runs one pod and is updated with the `Recreate` strategy (short downtime on upgrades). Scale the worker with `worker.replicaCount`.
+- **Network policy:** `server.networkPolicy` (enabled by default) leaves the user port open and restricts the admin port (admin API and worker API) to the worker, and to the dashboard and demo setup job when deployed by the chart. Allow additional sources, e.g. a dashboard in another namespace, with `server.networkPolicy.adminExtraFrom`.
+- **Worker image:** `worker.image` defaults to `server.image`; set any of its fields to use a different image.
+- **Telemetry:** set `config.telemetry.enabled` and `config.telemetry.collectorEndpoint` to send traces, metrics and logs to your OpenTelemetry collector.
+- **Trusted CA bundle:** `global.configCABundle` mounts a CA bundle from a ConfigMap in the server, the worker and the dashboard.
 
 ## Kubernetes Secret Management
 
 When deploying through the Helm chart, various secret values (e.g. credentials) are injected into Lomas containers at runtime.
 In Kubernetes, secret values are stored separately and managed through a dedicated resource: Secrets.
 Secret values are either provided to the Lomas chart directly via the values.yaml file (for testing purposes) or preferably via existing Kubernetes secrets.
-The secret format is sometimes enforced by the underlying charts Lomas depends on. Here is a list of all secret resources used/created by the Lomas chart.
+Pods are restarted automatically when a secret created by the chart changes; when you rotate an existing secret, restart the pods yourself.
+Here is a list of all secret resources used/created by the Lomas chart.
 
 - **Server bootstrap credential**
-  - Existing secret: `server.runtime_args.bootstrap.existingSecret` and `..existingkey`.
-  - Setting the value: `server.runtime_args.bootstrap.value`.
+  - Existing secret: `server.config.bootstrap.existingSecret` and `server.config.bootstrap.existingSecretKey`.
+  - Setting the value: `server.config.bootstrap.value`.
+- **Worker API key** (shared by the server and the worker)
+  - Existing secret: `config.workerApiKey.existingSecret` and `config.workerApiKey.existingSecretKey`.
+  - Setting the value: `config.workerApiKey.value`.
+- **S3 backup uri** (if `server.config.s3Backup.enabled`)
+  - Existing secret: `server.config.s3Backup.uri.existingSecret` and `server.config.s3Backup.uri.existingSecretKey`.
+  - Setting the value: `server.config.s3Backup.uri.value`.
 - **Admin dashboard**
   - Streamlit requires a secret file in TOML format for getting information related to authentication.
-  - Existing secret: `dashboard.streamlitServerSecrets.existingSecret` and `..existingSecretKey`.
+  - Existing secret: `dashboard.streamlitServerSecrets.existingSecret` and `dashboard.streamlitServerSecrets.existingSecretKey`.
   - `dashboard.streamlitServerSecrets.value` is used to set the value directly.
 - **Private DB Credentials**
-  - Credentials for external private databases are read by the Lomas server and worker through their conf*igs and thus also injected as environment variables via Kubernetes secrets.
-  - For each set of credentials to a private database, one can either specify an existing secret or set the credentials as an element of the list at `server.runtime_args.private_db_credentials`.
-  - Existing secret: Add the name of the existing secret as an element of the list by adding `existing_secret: <name of your secret>` to the `private_db_credentials` list. The secret key should be `private-db-credentials` and contain a valid json representation of the private database credentials.
-  - Values file: Directly add the dictionary representing the credentials as an element of the `private_db_credentials` list.
-
-```
-
-```
+  - Credentials for external private databases are read by the Lomas server and worker through their configs and thus also injected as environment variables via Kubernetes secrets.
+  - For each set of credentials to a private database, add an element to the list `config.privateDbCredentials`, either:
+    - an existing secret: `existingSecret: <name of your secret>`. The secret key should be `private-db-credentials` and contain a valid json representation of the private database credentials.
+    - the credentials themselves, in camelCase (e.g. `credentialsName`, `dbType`, `accessKeyId`, `secretAccessKey`).

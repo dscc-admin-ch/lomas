@@ -21,7 +21,6 @@ app.kubernetes.io/component: {{ include "lomas.server.name" . }}
 app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 {{- end }}
 
-
 {{/*Labels*/}}
 {{- define "lomas.server.labels" -}}
 {{ include "lomas.labels" . }}
@@ -32,6 +31,18 @@ app.kubernetes.io/component: {{ include "lomas.server.name" . }}
 app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 {{- end }}
 
+{{/*Images: the worker falls back to the server image for each unset field.*/}}
+{{- define "lomas.server.image" -}}
+{{- printf "%s:%s" .Values.server.image.repository .Values.server.image.tag }}
+{{- end }}
+{{- define "lomas.worker.image" -}}
+{{- $repository := default .Values.server.image.repository .Values.worker.image.repository }}
+{{- $tag := default .Values.server.image.tag .Values.worker.image.tag }}
+{{- printf "%s:%s" $repository $tag }}
+{{- end }}
+{{- define "lomas.worker.imagePullPolicy" -}}
+{{- default .Values.server.image.pullPolicy .Values.worker.image.pullPolicy }}
+{{- end }}
 
 {{/* PVC names */}}
 {{- define "lomas.server.dataPVCName" -}}
@@ -48,7 +59,7 @@ app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 
 {{/* bootstrap secret */}}
 {{- define "lomas.server.bootstrapSecretName" -}}
-{{- $secretName := .Values.server.runtime_args.bootstrap.existingSecret -}}
+{{- $secretName := .Values.server.config.bootstrap.existingSecret -}}
 {{- if $secretName -}}
     {{- printf "%s" (tpl $secretName $) -}}
 {{- else -}}
@@ -57,16 +68,16 @@ app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 {{- end -}}
 
 {{- define "lomas.server.bootstrapSecretKey" -}}
-    {{- if and .Values.server.runtime_args.bootstrap.existingSecret .Values.server.runtime_args.bootstrap.existingKey -}}
-        {{- printf "%s" (tpl .Values.server.runtime_args.bootstrap.existingKey $) -}}
+    {{- if and .Values.server.config.bootstrap.existingSecret .Values.server.config.bootstrap.existingSecretKey -}}
+        {{- printf "%s" (tpl .Values.server.config.bootstrap.existingSecretKey $) -}}
     {{- else -}}
         {{- printf "bootstrap" -}}
     {{- end -}}
 {{- end -}}
 
-{{/* woker api key secret */}}
+{{/* worker api key secret */}}
 {{- define "lomas.server.workerApiKeySecretName" -}}
-{{- $secretName := .Values.server.runtime_args.worker_api_key.existingSecret -}}
+{{- $secretName := .Values.config.workerApiKey.existingSecret -}}
 {{- if $secretName -}}
     {{- printf "%s" (tpl $secretName $) -}}
 {{- else -}}
@@ -75,8 +86,8 @@ app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 {{- end -}}
 
 {{- define "lomas.server.workerApiKeySecretKey" -}}
-    {{- if and .Values.server.runtime_args.worker_api_key.existingSecret .Values.server.runtime_args.worker_api_key.existingKey -}}
-        {{- printf "%s" (tpl .Values.server.runtime_args.worker_api_key.existingKey $) -}}
+    {{- if and .Values.config.workerApiKey.existingSecret .Values.config.workerApiKey.existingSecretKey -}}
+        {{- printf "%s" (tpl .Values.config.workerApiKey.existingSecretKey $) -}}
     {{- else -}}
         {{- printf "worker_api_key" -}}
     {{- end -}}
@@ -84,7 +95,7 @@ app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 
 {{/* s3 backup uri secret */}}
 {{- define "lomas.server.s3BackupUriSecretName" -}}
-{{- $secretName := .Values.server.runtime_args.s3Backup.uri.existingSecret -}}
+{{- $secretName := .Values.server.config.s3Backup.uri.existingSecret -}}
 {{- if $secretName -}}
     {{- printf "%s" (tpl $secretName $) -}}
 {{- else -}}
@@ -93,8 +104,8 @@ app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 {{- end -}}
 
 {{- define "lomas.server.s3BackupUriSecretKey" -}}
-    {{- if and .Values.server.runtime_args.s3Backup.uri.existingSecret .Values.server.runtime_args.s3Backup.uri.existingKey -}}
-        {{- printf "%s" (tpl .Values.server.runtime_args.s3Backup.uri.existingKey $) -}}
+    {{- if and .Values.server.config.s3Backup.uri.existingSecret .Values.server.config.s3Backup.uri.existingSecretKey -}}
+        {{- printf "%s" (tpl .Values.server.config.s3Backup.uri.existingSecretKey $) -}}
     {{- else -}}
         {{- printf "s3-backup-uri" -}}
     {{- end -}}
@@ -103,14 +114,89 @@ app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 {{/* Private DB credentials */}}
 {{- define "lomas.server.private-db-credentials-secrets" -}}
 {{- $result := list }}
-{{- range $i, $cred := .Values.server.runtime_args.private_db_credentials }}
+{{- range $i, $cred := .Values.config.privateDbCredentials }}
   {{- $name := "" }}
-  {{- if $cred.existing_secret }}
-    {{- $name = $cred.existing_secret }}
+  {{- if $cred.existingSecret }}
+    {{- $name = $cred.existingSecret }}
   {{- else }}
     {{- $name = printf "%s-private-db-credentials-%d" (include "lomas.fullname" $) $i }}
   {{- end }}
   {{- $result = append $result (tpl $name $) }}
 {{- end }}
 {{- toYaml $result }}
+{{- end }}
+
+{{/*
+Checksum of the secrets created by this chart, used as a pod annotation so that
+pods restart when a secret changes. Secrets referenced with existingSecret are
+not covered: restart the pods yourself when you rotate them.
+*/}}
+{{- define "lomas.server.secretsChecksum" -}}
+{{- $secrets := include (print $.Template.BasePath "/server/secrets.yaml") . }}
+{{- $dbSecrets := include (print $.Template.BasePath "/server/private_db_credentials_secrets.yaml") . }}
+{{- print $secrets $dbSecrets | sha256sum }}
+{{- end }}
+
+{{/* Telemetry ----------------------------------------------------------------------------*/}}
+
+{{/*
+Collector endpoint: config.telemetry.collectorEndpoint if set,
+otherwise the collector deployed by this chart (otel.create).
+*/}}
+{{- define "lomas.telemetry.collectorEndpoint" -}}
+{{- if .Values.config.telemetry.collectorEndpoint }}
+{{- .Values.config.telemetry.collectorEndpoint }}
+{{- else if .Values.otel.create }}
+{{- printf "http://%s:%v" (include "lomas.otel.fullname" .) .Values.otel.service.port }}
+{{- end }}
+{{- end }}
+
+{{/* The bundled collector has no TLS, so insecure is forced when it is used. */}}
+{{- define "lomas.telemetry.collectorInsecure" -}}
+{{- if .Values.config.telemetry.collectorEndpoint }}
+{{- .Values.config.telemetry.collectorInsecure }}
+{{- else }}
+{{- true }}
+{{- end }}
+{{- end }}
+
+{{/* Environment shared by the server and the worker ----------------------------------------*/}}
+{{- define "lomas.commonEnv" -}}
+- name: LOMAS_SERVER_LOG_LEVEL
+  value: {{ .Values.config.logLevel | quote }}
+- name: LOMAS_SERVER_LOMAS_LOG_LEVEL
+  value: {{ .Values.config.lomasLogLevel | quote }}
+- name: LOMAS_SERVER_WORKER_API_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "lomas.server.workerApiKeySecretName" . }}
+      key: {{ include "lomas.server.workerApiKeySecretKey" . }}
+- name: LOMAS_SERVER_OPENDP_FEATURES
+  value: {{ toJson .Values.config.opendpFeatures | quote }}
+{{- range $i, $credSecretName := (include "lomas.server.private-db-credentials-secrets" .) | fromYamlArray }}
+- name: LOMAS_SERVER_PRIVATE_DB_CREDENTIALS__{{ $i }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $credSecretName }}
+      key: private-db-credentials
+{{- end }}
+{{- with .Values.config.telemetry }}
+- name: LOMAS_SERVER_TELEMETRY__ENABLED
+  value: {{ .enabled | quote }}
+{{- if .enabled }}
+- name: LOMAS_SERVER_TELEMETRY__SERVICE_NAME
+  value: {{ .serviceName | quote }}
+- name: LOMAS_SERVER_TELEMETRY__SERVICE_ID
+  value: {{ .serviceId | quote }}
+- name: LOMAS_SERVER_TELEMETRY__COLLECTOR_ENDPOINT
+  value: {{ required "config.telemetry.enabled requires config.telemetry.collectorEndpoint or otel.create." (include "lomas.telemetry.collectorEndpoint" $) | quote }}
+- name: LOMAS_SERVER_TELEMETRY__COLLECTOR_INSECURE
+  value: {{ include "lomas.telemetry.collectorInsecure" $ | quote }}
+- name: LOMAS_SERVER_TELEMETRY__COLLECTOR_LOG_CORRELATION
+  value: {{ .collectorLogCorrelation | quote }}
+{{- end }}
+{{- end }}
+{{- with include "lomas.caBundle.env" . }}
+{{ . }}
+{{- end }}
 {{- end }}

@@ -62,7 +62,7 @@ server:
     clean_admin_database: false # careful!
     database_job_expiry_delay: "PT3M0S" # ISO 8601;
     s3Backup:
-      enable: false # If not enabled, local path backup will be enabled (see pvc.backup)
+      enabled: false # If not enabled, local path backup will be enabled (see pvc.backup)
       uri:
         existingSecret: ""
         existingSecretKey: ""

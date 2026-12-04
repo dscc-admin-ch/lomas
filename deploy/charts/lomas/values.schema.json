@@ -666,6 +666,15 @@
             }
           }
         },
+        "networkPolicy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            }
+          }
+        },
         "config": {
           "type": "object",
           "additionalProperties": false,

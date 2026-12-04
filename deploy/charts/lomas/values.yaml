@@ -246,6 +246,9 @@ worker:
     enabled: false
     maxUnavailable: 1
     minAvailable: null # if set, used instead of maxUnavailable
+  # Denies all ingress to the worker pods (nothing connects to the worker).
+  networkPolicy:
+    enabled: true
   config:
     loopInitDelay: 0.5 # initial delay (s) for server polling
     loopMaxDelay: 5.0 # maximum delay (s) for server polling

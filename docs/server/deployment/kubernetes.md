@@ -65,6 +65,7 @@ Dex is only included for testing purposes, do not use it in production!
 ## Production notes
 
 - **Single server replica:** the admin database is a SQLite file on a `ReadWriteOnce` volume, so the server runs one pod and is updated with the `Recreate` strategy (short downtime on upgrades). Scale the worker with `worker.replicaCount`.
+- **Health probes:** the server has startup and liveness probes on `/live` of the admin port (which also checks the user API) and a readiness probe on `/live` of the user port, configurable in `server.startupProbe`, `server.livenessProbe` and `server.readinessProbe`. The worker has no probe: it is busy for the whole duration of a job, so it cannot answer one, and it exits (and is restarted) on failure.
 - **Network policy:** `server.networkPolicy` (enabled by default) leaves the user port open and restricts the admin port (admin API and worker API) to the worker, and to the dashboard and demo setup job when deployed by the chart. Allow additional sources, e.g. a dashboard in another namespace, with `server.networkPolicy.adminExtraFrom`.
 - **Worker image:** `worker.image` defaults to `server.image`; set any of its fields to use a different image.
 - **Security:** the server and the worker run as a non-root user (65532) with a read-only root filesystem, no capabilities and the `RuntimeDefault` seccomp profile; `/tmp` is an `emptyDir`. On OpenShift, set `runAsUser`, `runAsGroup` and `fsGroup` to `null` in `server.podSecurityContext` and `worker.podSecurityContext`: the image runs under the uid assigned by OpenShift.

@@ -53,6 +53,27 @@ spec:
           - name: admin-http
             containerPort: {{ .Values.server.containerPorts.admin }}
             protocol: TCP
+        {{- if .Values.server.startupProbe.enabled }}
+        startupProbe:
+          httpGet:
+            path: /live
+            port: admin-http
+          {{- omit .Values.server.startupProbe "enabled" | toYaml | nindent 10 }}
+        {{- end }}
+        {{- if .Values.server.livenessProbe.enabled }}
+        livenessProbe:
+          httpGet:
+            path: /live
+            port: admin-http
+          {{- omit .Values.server.livenessProbe "enabled" | toYaml | nindent 10 }}
+        {{- end }}
+        {{- if .Values.server.readinessProbe.enabled }}
+        readinessProbe:
+          httpGet:
+            path: /live
+            port: user-http
+          {{- omit .Values.server.readinessProbe "enabled" | toYaml | nindent 10 }}
+        {{- end }}
         volumeMounts:
           - name: tmp
             mountPath: /tmp

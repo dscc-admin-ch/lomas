@@ -40,6 +40,12 @@ config:
   #   secretAccessKey: "def"
   privateDbCredentials: []
 
+  # Longest expected job duration, in seconds. A job still in progress after this delay
+  # is considered lost (e.g. its worker was killed) and is queued again, so it must be
+  # longer than your longest job. It is also the default termination grace period of
+  # the worker, which finishes its current job before stopping.
+  jobExpirySeconds: 3600
+
   telemetry:
     enabled: false
     serviceName: lomas_server_app
@@ -75,7 +81,6 @@ server:
       oidcDiscoveryUrl: https://lomas-dex.example.com/.well-known/openid-configuration
       queryUserinfo: true
     cleanAdminDatabase: false # careful!
-    databaseJobExpiryDelay: "PT3M0S" # ISO 8601
     # Admin database backups go to S3 if enabled, otherwise to /backup (see pvc.backup).
     s3Backup:
       enabled: false
@@ -246,6 +251,10 @@ worker:
     digest: ""
     pullPolicy: ""
   replicaCount: 1
+  # Defaults to config.jobExpirySeconds. Node drains, cluster upgrades or spot instances
+  # may enforce a shorter limit: interrupted jobs are then queued again after
+  # config.jobExpirySeconds.
+  terminationGracePeriodSeconds: null
   # Denies all ingress to the worker pods (nothing connects to the worker).
   networkPolicy:
     enabled: true
@@ -256,7 +265,7 @@ worker:
   podAnnotations: {}
   # Size limit of the /tmp emptyDir (see server.tmpSizeLimit). Query libraries may write
   # temporary files there. An evicted worker loses its current job, which is queued
-  # again after the job expiry delay. Empty for no limit.
+  # again after config.jobExpirySeconds. Empty for no limit.
   tmpSizeLimit: 1Gi
   # Pod and container security: non-root, read-only root filesystem (/tmp is an emptyDir).
   # See server.podSecurityContext for OpenShift.

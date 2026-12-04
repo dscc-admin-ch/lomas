@@ -21,6 +21,8 @@ spec:
     spec:
       serviceAccountName: {{ include "lomas.serviceAccountName" . }}
       automountServiceAccountToken: {{ .Values.server.serviceAccount.automountServiceAccountToken }}
+      # The worker only handles SIGTERM between jobs: let it finish the current one.
+      terminationGracePeriodSeconds: {{ default .Values.config.jobExpirySeconds .Values.worker.terminationGracePeriodSeconds | int }}
       {{- with .Values.worker.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}

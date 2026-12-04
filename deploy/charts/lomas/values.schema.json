@@ -95,6 +95,10 @@
             ]
           }
         },
+        "jobExpirySeconds": {
+          "type": "integer",
+          "minimum": 1
+        },
         "telemetry": {
           "type": "object",
           "additionalProperties": false,
@@ -216,9 +220,6 @@
             },
             "cleanAdminDatabase": {
               "type": "boolean"
-            },
-            "databaseJobExpiryDelay": {
-              "type": "string"
             },
             "s3Backup": {
               "type": "object",
@@ -650,6 +651,13 @@
         },
         "replicaCount": {
           "type": "integer",
+          "minimum": 0
+        },
+        "terminationGracePeriodSeconds": {
+          "type": [
+            "integer",
+            "null"
+          ],
           "minimum": 0
         },
         "networkPolicy": {

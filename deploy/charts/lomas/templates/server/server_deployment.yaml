@@ -112,7 +112,7 @@ spec:
           - name: LOMAS_SERVER_DATABASE_DIRECTORY
             value: "/db/"
           - name: LOMAS_SERVER_DATABASE_JOB_EXPIRY_DELAY
-            value: {{ .Values.server.config.databaseJobExpiryDelay | quote }}
+            value: {{ printf "PT%dS" (int .Values.config.jobExpirySeconds) | quote }}
           - name: LOMAS_SERVER_CLEAN_ADMIN_DATABASE
             value: {{ .Values.server.config.cleanAdminDatabase | quote }}
           {{- if .Values.server.config.s3Backup.enabled }}

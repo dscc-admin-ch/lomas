@@ -185,10 +185,31 @@ server:
     create: false
     annotations: {}
     name: ""
+    # The server and the worker do not use the Kubernetes API. Enable if your cloud
+    # identity setup (e.g. for S3 access) needs the service account token.
+    automountServiceAccountToken: false
   resources: {}
   podAnnotations: {}
-  podSecurityContext: {}
-  securityContext: {}
+  # Size limit of the /tmp emptyDir, the only writable path besides the volumes. The pod
+  # is evicted if /tmp grows past it. Admin database backups snapshot the SQLite files in
+  # /tmp first: keep it above the size of the admin database (see pvc.db).
+  # Empty for no limit.
+  tmpSizeLimit: 1Gi
+  # Pod and container security: non-root, read-only root filesystem (/tmp is an emptyDir).
+  # On OpenShift, remove runAsUser, runAsGroup and fsGroup (set them to null): the
+  # restricted SCC assigns them, and the image runs under any uid.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532 # makes the volumes writable
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
   nodeSelector: {}
   tolerations: []
   affinity: {}
@@ -212,8 +233,24 @@ worker:
     loopMaxDelay: 5.0 # maximum delay (s) for server polling
   resources: {}
   podAnnotations: {}
-  podSecurityContext: {}
-  securityContext: {}
+  # Size limit of the /tmp emptyDir (see server.tmpSizeLimit). Query libraries may write
+  # temporary files there. An evicted worker loses its current job, which is queued
+  # again after the job expiry delay. Empty for no limit.
+  tmpSizeLimit: 1Gi
+  # Pod and container security: non-root, read-only root filesystem (/tmp is an emptyDir).
+  # See server.podSecurityContext for OpenShift.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532 # makes the volumes writable
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
   nodeSelector: {}
   tolerations: []
   affinity: {}

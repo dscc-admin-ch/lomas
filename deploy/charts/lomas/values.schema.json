@@ -538,6 +538,9 @@
             },
             "name": {
               "type": "string"
+            },
+            "automountServiceAccountToken": {
+              "type": "boolean"
             }
           }
         },
@@ -570,6 +573,13 @@
         },
         "affinity": {
           "type": "object"
+        },
+        "tmpSizeLimit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Size limit of the /tmp emptyDir, e.g. 1Gi. Empty or null for no limit."
         }
       }
     },
@@ -661,6 +671,13 @@
         },
         "affinity": {
           "type": "object"
+        },
+        "tmpSizeLimit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Size limit of the /tmp emptyDir, e.g. 1Gi. Empty or null for no limit."
         }
       }
     },

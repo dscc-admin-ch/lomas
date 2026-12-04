@@ -20,6 +20,7 @@ spec:
         {{- include "lomas.worker.selectorLabels" . | nindent 8 }}
     spec:
       serviceAccountName: {{ include "lomas.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.server.serviceAccount.automountServiceAccountToken }}
       {{- with .Values.worker.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
@@ -42,6 +43,8 @@ spec:
         imagePullPolicy: {{ include "lomas.worker.imagePullPolicy" . }}
         command: ["lomas", "work"]
         volumeMounts:
+          - name: tmp
+            mountPath: /tmp
           {{- if .Values.server.pvc.data.enabled }}
           - name: data
             mountPath: /data
@@ -59,6 +62,13 @@ spec:
           - name: LOMAS_SERVER_WORKER_LOOP_MAX_DELAY
             value: {{ .Values.worker.config.loopMaxDelay | quote }}
       volumes:
+        - name: tmp
+          {{- with .Values.worker.tmpSizeLimit }}
+          emptyDir:
+            sizeLimit: {{ . | quote }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
         {{- if .Values.server.pvc.data.enabled }}
         - name: data
           persistentVolumeClaim:

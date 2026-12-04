@@ -195,6 +195,14 @@ server:
   extraEnvFrom: []
   extraVolumes: []
   extraVolumeMounts: []
+  # No requests or limits by default. Example to adapt to your load: the server mostly
+  # handles API calls and the admin database, queries run in the worker.
+  # resources:
+  #   requests:
+  #     cpu: 250m
+  #     memory: 512Mi
+  #   limits:
+  #     memory: 1Gi
   resources: {}
   podAnnotations: {}
   # Pod and container security: non-root, read-only root filesystem (/tmp is an emptyDir).
@@ -240,6 +248,15 @@ worker:
   extraEnvFrom: []
   extraVolumes: []
   extraVolumeMounts: []
+  # No requests or limits by default. The worker loads the datasets and runs the
+  # queries: size its memory for your largest dataset and query (e.g. synthetic data).
+  # Example:
+  # resources:
+  #   requests:
+  #     cpu: "1"
+  #     memory: 4Gi
+  #   limits:
+  #     memory: 8Gi
   resources: {}
   podAnnotations: {}
   # Pod and container security: non-root, read-only root filesystem (/tmp is an emptyDir).

@@ -24,6 +24,7 @@ spec:
         {{- include "lomas.server.selectorLabels" . | nindent 8 }}
     spec:
       serviceAccountName: {{ include "lomas.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.server.serviceAccount.automountServiceAccountToken }}
       {{- with .Values.server.podSecurityContext }}
       securityContext:
         {{- toYaml . | nindent 8 }}
@@ -53,6 +54,8 @@ spec:
             containerPort: {{ .Values.server.containerPorts.admin }}
             protocol: TCP
         volumeMounts:
+          - name: tmp
+            mountPath: /tmp
           - name: db
             mountPath: /db
           {{- if .Values.server.pvc.backup.enabled }}
@@ -112,6 +115,8 @@ spec:
             value: {{ .Values.server.config.authenticator.queryUserinfo | quote }}
           {{- end }}
       volumes:
+        - name: tmp
+          emptyDir: {}
         - name: db
           persistentVolumeClaim:
             claimName: {{ include "lomas.server.dbPVCName" . }}

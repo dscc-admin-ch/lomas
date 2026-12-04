@@ -67,6 +67,8 @@ Dex is only included for testing purposes, do not use it in production!
 - **Single server replica:** the admin database is a SQLite file on a `ReadWriteOnce` volume, so the server runs one pod and is updated with the `Recreate` strategy (short downtime on upgrades). Scale the worker with `worker.replicaCount`.
 - **Network policy:** `server.networkPolicy` (enabled by default) leaves the user port open and restricts the admin port (admin API and worker API) to the worker, and to the dashboard and demo setup job when deployed by the chart. Allow additional sources, e.g. a dashboard in another namespace, with `server.networkPolicy.adminExtraFrom`.
 - **Worker image:** `worker.image` defaults to `server.image`; set any of its fields to use a different image.
+- **Security:** the server and the worker run as a non-root user (65532) with a read-only root filesystem, no capabilities and the `RuntimeDefault` seccomp profile; `/tmp` is an `emptyDir`. On OpenShift, set `runAsUser`, `runAsGroup` and `fsGroup` to `null` in `server.podSecurityContext` and `worker.podSecurityContext`: the image runs under the uid assigned by OpenShift.
+- **Service account token:** not mounted by default (`server.serviceAccount.automountServiceAccountToken: false`), as neither the server nor the worker uses the Kubernetes API. Enable it if your cloud identity setup (e.g. for S3 access) relies on it.
 - **Telemetry:** set `config.telemetry.enabled` and `config.telemetry.collectorEndpoint` to send traces, metrics and logs to your OpenTelemetry collector.
 - **Trusted CA bundle:** `global.configCABundle` mounts a CA bundle from a ConfigMap in the server, the worker and the dashboard.
 

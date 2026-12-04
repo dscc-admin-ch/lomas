@@ -162,6 +162,9 @@ otherwise the collector deployed by this chart (otel.create).
 
 {{/* Environment shared by the server and the worker ----------------------------------------*/}}
 {{- define "lomas.commonEnv" -}}
+# The root filesystem is read-only: only /tmp (emptyDir) and the volumes are writable.
+- name: HOME
+  value: "/tmp"
 - name: LOMAS_SERVER_LOG_LEVEL
   value: {{ .Values.config.logLevel | quote }}
 - name: LOMAS_SERVER_LOMAS_LOG_LEVEL

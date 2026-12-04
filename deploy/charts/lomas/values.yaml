@@ -155,10 +155,26 @@ server:
     create: false
     annotations: {}
     name: ""
+    # The server and the worker do not use the Kubernetes API. Enable if your cloud
+    # identity setup (e.g. for S3 access) needs the service account token.
+    automountServiceAccountToken: false
   resources: {}
   podAnnotations: {}
-  podSecurityContext: {}
-  securityContext: {}
+  # Pod and container security: non-root, read-only root filesystem (/tmp is an emptyDir).
+  # On OpenShift, remove runAsUser, runAsGroup and fsGroup (set them to null): the
+  # restricted SCC assigns them, and the image runs under any uid.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532 # makes the volumes writable
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
   nodeSelector: {}
   tolerations: []
   affinity: {}
@@ -177,8 +193,20 @@ worker:
     loopMaxDelay: 5.0 # maximum delay (s) for server polling
   resources: {}
   podAnnotations: {}
-  podSecurityContext: {}
-  securityContext: {}
+  # Pod and container security: non-root, read-only root filesystem (/tmp is an emptyDir).
+  # See server.podSecurityContext for OpenShift.
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65532
+    runAsGroup: 65532
+    fsGroup: 65532 # makes the volumes writable
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
   nodeSelector: {}
   tolerations: []
   affinity: {}

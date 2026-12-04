@@ -219,3 +219,66 @@ otherwise the collector deployed by this chart (otel.create).
 {{ . }}
 {{- end }}
 {{- end }}
+
+{{/* Network policies -------------------------------------------------------------------*/}}
+
+{{/*
+Egress rules of the server or worker NetworkPolicy.
+Arguments: (dict "root" $ "egress" <networkPolicy.egress values> "toServerAdmin" <bool>).
+Allows DNS, the server admin port (worker), the bundled collector when telemetry uses it,
+then the user's destinations (to) and raw rules (extraRules).
+*/}}
+{{- define "lomas.networkPolicy.egressRules" -}}
+{{- $root := .root }}
+{{- with .egress.dnsPorts }}
+- to:
+    - namespaceSelector: {}
+  ports:
+    {{- range . }}
+    - port: {{ . }}
+      protocol: UDP
+    - port: {{ . }}
+      protocol: TCP
+    {{- end }}
+{{- end }}
+{{- if .toServerAdmin }}
+- to:
+    - podSelector:
+        matchLabels:
+          {{- include "lomas.server.selectorLabels" $root | nindent 10 }}
+  ports:
+    - port: admin-http
+      protocol: TCP
+{{- end }}
+{{- with $root.Values.config.telemetry }}
+{{- if and .enabled (not .collectorEndpoint) $root.Values.otel.create }}
+- to:
+    - podSelector:
+        matchLabels:
+          {{- include "lomas.otel.selectorLabels" $root | nindent 10 }}
+  ports:
+    - port: otlp-grpc
+      protocol: TCP
+{{- end }}
+{{- end }}
+{{- range .egress.to }}
+{{- $protocol := default "TCP" .protocol }}
+- to:
+    - ipBlock:
+        cidr: {{ required "networkPolicy.egress.to entries need a cidr." .cidr }}
+        {{- with .except }}
+        except:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+  {{- with .ports }}
+  ports:
+    {{- range . }}
+    - port: {{ . }}
+      protocol: {{ $protocol }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+{{- with .egress.extraRules }}
+{{ toYaml . }}
+{{- end }}
+{{- end }}

@@ -179,6 +179,23 @@ server:
     #     matchLabels:
     #       app.kubernetes.io/name: dashboard
     adminExtraFrom: []
+    # Egress restrictions, disabled by default. When enabled, only these destinations
+    # are allowed: DNS, the bundled OpenTelemetry collector when telemetry uses it,
+    # and the destinations below.
+    # The server needs e.g. the OIDC provider and the S3 backup bucket.
+    egress:
+      enabled: false
+      # DNS ports, allowed to pods of any namespace (kube-dns; OpenShift's DNS pods
+      # listen on 5353). A node-local DNS cache is not a pod: allow it in `to`.
+      dnsPorts: [53]
+      # Destinations by IP range, e.g.
+      # - cidr: 192.0.2.0/24
+      #   except: []        # optional
+      #   ports: [443]      # optional, all ports if empty
+      #   protocol: TCP     # optional, default TCP
+      to: []
+      # Additional egress rules (NetworkPolicyEgressRule list), e.g. to pods or namespaces.
+      extraRules: []
 
   # Service account used by the server and the worker.
   serviceAccount:
@@ -249,6 +266,24 @@ worker:
   # Denies all ingress to the worker pods (nothing connects to the worker).
   networkPolicy:
     enabled: true
+    # Egress restrictions, disabled by default. When enabled, only these destinations
+    # are allowed: DNS, the bundled OpenTelemetry collector when telemetry uses it,
+    # the server admin port
+    # and the destinations below.
+    # The worker needs e.g. the private databases (S3, ...) holding the datasets.
+    egress:
+      enabled: false
+      # DNS ports, allowed to pods of any namespace (kube-dns; OpenShift's DNS pods
+      # listen on 5353). A node-local DNS cache is not a pod: allow it in `to`.
+      dnsPorts: [53]
+      # Destinations by IP range, e.g.
+      # - cidr: 192.0.2.0/24
+      #   except: []        # optional
+      #   ports: [443]      # optional, all ports if empty
+      #   protocol: TCP     # optional, default TCP
+      to: []
+      # Additional egress rules (NetworkPolicyEgressRule list), e.g. to pods or namespaces.
+      extraRules: []
   config:
     loopInitDelay: 0.5 # initial delay (s) for server polling
     loopMaxDelay: 5.0 # maximum delay (s) for server polling

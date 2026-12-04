@@ -1,6 +1,6 @@
 {{- if .Values.server.networkPolicy.enabled -}}
 {{- /*
-Restricts ingress to the server pods:
+Restricts ingress to the server pods (and egress if server.networkPolicy.egress.enabled):
   - user port: open (reached through the ingress / route).
   - admin port (admin API and worker API): only from the worker, and from the dashboard
     and demo setup job when deployed by this release, from the OpenShift router when
@@ -18,6 +18,9 @@ spec:
       {{- include "lomas.server.selectorLabels" . | nindent 6 }}
   policyTypes:
     - Ingress
+    {{- if .Values.server.networkPolicy.egress.enabled }}
+    - Egress
+    {{- end }}
   ingress:
     - ports:
         - port: user-http
@@ -47,4 +50,8 @@ spec:
       ports:
         - port: admin-http
           protocol: TCP
+  {{- if .Values.server.networkPolicy.egress.enabled }}
+  egress:
+    {{- include "lomas.networkPolicy.egressRules" (dict "root" $ "egress" .Values.server.networkPolicy.egress "toServerAdmin" false) | trim | nindent 4 }}
+  {{- end }}
 {{- end }}

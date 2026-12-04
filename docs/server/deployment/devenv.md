@@ -24,5 +24,6 @@ This page provides instructions on how to run a local Lomas test instance.
     A Docker compose file also enables to start a local test environment.
     However, this method is only meant to test the Lomas OCI container images and some of the services (e.g. Garage) are not started/supported.
     The docker compose file is parametrized with an .env file via variable interpolation.
+    The lomas containers run as your user (`LOMAS_UID`, `LOMAS_GID`, set by the `docker-compose-*` devenv scripts), so that files they write to the bind mounts (notebooks, `__pycache__`) belong to you. With rootless Docker or Podman, `export LOMAS_UID=0 LOMAS_GID=0` before starting: root in the container is then your user on the host.
     We generate all configuration files using devenv before checking them into Git.
     This is specified with a note at the beginning of each of these automatically generated files.

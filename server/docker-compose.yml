@@ -3,6 +3,7 @@ x-common-build: &common
 services:
   lomas_server:
     image: lomas-oci:latest
+    user: "${LOMAS_UID:-65532}:${LOMAS_GID:-65532}"
     container_name: lomas_server_dev
     command: ["lomas", "start"]
     ports:
@@ -45,6 +46,7 @@ services:
 
   lomas_worker:
     image: lomas-oci:latest
+    user: "${LOMAS_UID:-65532}:${LOMAS_GID:-65532}"
     container_name: lomas_worker_dev
     environment:
       - LOMAS_SERVER_user_host_port=${LOMAS_SERVER_USER_PORT}
@@ -92,6 +94,7 @@ services:
   lomas_demo_setup:
     container_name: demo_setup
     image: lomas-oci:latest
+    user: "${LOMAS_UID:-65532}:${LOMAS_GID:-65532}"
     environment:
       - LOMAS_ADMIN_external_url=http://lomas_server:${LOMAS_SERVER_ADMIN_PORT}
     depends_on:
@@ -111,6 +114,7 @@ services:
 
   lomas_admin_dashboard:
     image: lomas-oci:latest
+    user: "${LOMAS_UID:-65532}:${LOMAS_GID:-65532}"
     container_name: lomas_admin_dev
     ports:
       - ${LOMAS_DASHBOARD_PORT}:${LOMAS_DASHBOARD_PORT}
@@ -137,7 +141,10 @@ services:
 
   lomas_client:
     image: lomas-oci:latest
+    user: "${LOMAS_UID:-65532}:${LOMAS_GID:-65532}"
     container_name: lomas_client
+    # --allow-root only matters with LOMAS_UID=0 (rootless Docker or Podman, where root in
+    # the container is the host user); it has no effect otherwise.
     command:
       [
         "jupyter",
@@ -156,7 +163,6 @@ services:
     volumes:
       - ../client/lomas_client/:/code/client/lomas_client
       - ../core/lomas_core/:/code/core/lomas_core
-      - ../client/configs/:/root/.jupyter/
       - ../client/notebooks/:/code/client/notebooks/
       - ./data/:/data/
     depends_on:

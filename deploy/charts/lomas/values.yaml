@@ -239,6 +239,13 @@ worker:
   # may enforce a shorter limit: interrupted jobs are then queued again after
   # config.jobExpirySeconds.
   terminationGracePeriodSeconds: null
+  # Limits how many workers voluntary disruptions (node drains, cluster upgrades) evict
+  # at once. Evicted workers still get their termination grace period. Only useful with
+  # several replicas.
+  podDisruptionBudget:
+    enabled: false
+    maxUnavailable: 1
+    minAvailable: null # if set, used instead of maxUnavailable
   config:
     loopInitDelay: 0.5 # initial delay (s) for server polling
     loopMaxDelay: 5.0 # maximum delay (s) for server polling

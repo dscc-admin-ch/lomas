@@ -65,7 +65,12 @@
               "lomas"
               "start"
             ];
+            # Non-root by default. The image works with any uid (e.g. OpenShift's random
+            # uids): its files are world-readable and nothing is written outside of
+            # $HOME=/tmp and the mounted volumes.
+            User = "65532:65532";
             Env = lib.mapAttrsToList (name: value: "${name}=${toString value}") {
+              HOME = "/tmp";
               inherit LOMAS_ADMIN_USER_YAML LOMAS_ADMIN_DATASET_YAML;
             };
             Volumes = {
@@ -90,7 +95,11 @@
               "lomas"
               "start"
             ];
+            # Development image (docker compose): root, with bind-mounted sources and
+            # the jupyter config in /root/.jupyter.
+            User = "0:0";
             Env = lib.mapAttrsToList (name: value: "${name}=${toString value}") {
+              HOME = "/root";
               LOMAS_SERVER_bind_ip = "0.0.0.0";
               LOMAS_SERVER_user_host_port = ports.lomas.userApiService;
               LOMAS_SERVER_admin_host_port = ports.lomas.adminApiService;

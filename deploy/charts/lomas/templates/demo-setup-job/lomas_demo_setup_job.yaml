@@ -3,37 +3,47 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: {{ include "lomas.demoSetupJob.fullname" . }}
+  labels:
+    {{- include "lomas.demoSetupJob.labels" . | nindent 4 }}
 spec:
-  # backoffLimit: 1
   template:
     metadata:
+      {{- with .Values.demoSetupJob.podAnnotations }}
       annotations:
-        {{- toYaml .Values.demoSetupJob.podAnnotations | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "lomas.demoSetupJob.selectorLabels" . | nindent 8 }}
     spec:
       restartPolicy: Never
+      {{- with .Values.demoSetupJob.podSecurityContext }}
       securityContext:
-        {{- toYaml .Values.demoSetupJob.podSecurityContext | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
-        {{- toYaml .Values.global.imagePullSecrets | nindent 8}}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       initContainers:
         - name: wait
-          image: {{ .Values.demoSetupJob.image.repository }}:{{ .Values.demoSetupJob.image.tag }}
+          image: "{{ .Values.demoSetupJob.image.repository }}:{{ .Values.demoSetupJob.image.tag }}"
           imagePullPolicy: IfNotPresent
           command:
             - /bin/bash
           args:
             - -c
             - |
-              #!/usr/local/env bash
-              until [ $(curl -m 0.5 -fso /dev/null -w "%{http_code}" -k http://{{ include "lomas.server.fullname" . }}:{{ .Values.server.service.adminPort }}/live) -eq 200 ]; do
+              until [ $(curl -m 0.5 -fso /dev/null -w "%{http_code}" -k http://{{ include "lomas.server.fullname" . }}:{{ .Values.server.service.ports.admin }}/live) -eq 200 ]; do
                 echo "waiting for lomas"
                 sleep 2
               done;
+          {{- with .Values.demoSetupJob.initContainers.resources }}
           resources:
-            {{ toYaml .Values.demoSetupJob.initContainers.resources | nindent 12}}
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
       containers:
         - name: lomas-demo-setup
-          image: {{ .Values.demoSetupJob.image.repository }}:{{ .Values.demoSetupJob.image.tag }}
+          image: "{{ .Values.demoSetupJob.image.repository }}:{{ .Values.demoSetupJob.image.tag }}"
           imagePullPolicy: {{ .Values.demoSetupJob.image.pullPolicy }}
           command: ["lomas-demo-setup"]
           env:
@@ -43,25 +53,32 @@ spec:
               value: "grpc://{{ include "dex.fullname" (dict "Release" .Release "Chart" (dict "Name" "dex") "Values" .Values.dex) }}:{{ .Values.dex.service.ports.grpc.port }}"
             {{- end }}
             - name: LOMAS_ADMIN_USER_YAML
-              value: {{ .Values.demoSetupJob.config.userYamlPath }}
-              value: "/data/collections/user_collection.yaml"
+              value: {{ .Values.demoSetupJob.config.userYamlPath | quote }}
             - name: LOMAS_ADMIN_DATASET_YAML
-              value: {{ .Values.demoSetupJob.config.datasetYamlPath }}
+              value: {{ .Values.demoSetupJob.config.datasetYamlPath | quote }}
             - name: LOMAS_ADMIN_EXTERNAL_URL
-              value: "{{ .Values.demoSetupJob.config.serverUrl }}"
+              value: {{ .Values.demoSetupJob.config.serverUrl | quote }}
             - name: LOMAS_ADMIN_SERVICE_URL
-              value: "http://{{ include "lomas.server.fullname" . }}:{{ .Values.server.service.adminPort }}/"
+              value: "http://{{ include "lomas.server.fullname" . }}:{{ .Values.server.service.ports.admin }}/"
             - name: LOMAS_ADMIN_BOOTSTRAP
               valueFrom:
                 secretKeyRef:
                   name: {{ include "lomas.server.bootstrapSecretName" . }}
                   key: {{ include "lomas.server.bootstrapSecretKey" . }}
+          {{- with .Values.demoSetupJob.resources }}
           resources:
-            {{ toYaml .Values.demoSetupJob.resources | nindent 12}}
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+      {{- with .Values.demoSetupJob.nodeSelector }}
       nodeSelector:
-        {{ toYaml .Values.demoSetupJob.nodeSelector | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.demoSetupJob.affinity }}
       affinity:
-        {{ toYaml .Values.demoSetupJob.affinity | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.demoSetupJob.tolerations }}
       tolerations:
-        {{ toYaml .Values.demoSetupJob.tolerations | nindent 8}}
-{{- end}}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+{{- end }}

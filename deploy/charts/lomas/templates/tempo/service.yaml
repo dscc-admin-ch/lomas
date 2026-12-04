@@ -13,8 +13,8 @@ spec:
     - name: http
       protocol: TCP
       port: {{ .Values.tempo.service.port}}
-      targetPort: {{ .Values.tempo.service.target_port}}
+      targetPort: {{ .Values.tempo.service.targetPort}}
     - name: grpc
       port: {{ .Values.otel.service.port }}
-      targetPort: {{ .Values.otel.service.target_port }}
+      targetPort: {{ .Values.otel.service.targetPort }}
 {{- end }}

@@ -13,7 +13,7 @@ spec:
     - name: otel-grpc
       protocol: TCP
       port: {{ .Values.otel.service.port }}
-      targetPort: {{ .Values.otel.service.target_port }}
+      targetPort: {{ .Values.otel.service.targetPort }}
     - name: metrics
       port: {{ .Values.otel.config.exporters.prometheus.port }}
       targetPort: {{ .Values.otel.config.exporters.prometheus.port }}

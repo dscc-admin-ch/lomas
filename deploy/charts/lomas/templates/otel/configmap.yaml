@@ -1,3 +1,4 @@
+{{- if .Values.otel.create }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -29,15 +30,15 @@ data:
             endpoint: "0.0.0.0:{{ .Values.otel.config.exporters.prometheus.port }}"
 
         otlphttp/loki:
-            endpoint: "http://{{ include "lomas.loki.fullname" . }}:{{ .Values.loki.service.target_port }}/otlp"
+            endpoint: "http://{{ include "lomas.loki.fullname" . }}:{{ .Values.loki.service.targetPort }}/otlp"
 
     extensions:
         health_check:
-            endpoint: "0.0.0.0:{{ .Values.otel.config.extension.health_check_port }}"
+            endpoint: "0.0.0.0:{{ .Values.otel.config.extension.healthCheckPort }}"
         pprof:
-            endpoint: "0.0.0.0:{{ .Values.otel.config.extension.pprof_port }}"
+            endpoint: "0.0.0.0:{{ .Values.otel.config.extension.pprofPort }}"
         zpages:
-            endpoint: "0.0.0.0:{{ .Values.otel.config.extension.zpages_port }}"
+            endpoint: "0.0.0.0:{{ .Values.otel.config.extension.zpagesPort }}"
 
     service:
         extensions: [health_check, pprof, zpages]
@@ -54,3 +55,4 @@ data:
                 receivers: [otlp]
                 processors: [batch]
                 exporters: [debug, otlphttp/loki]
+{{- end }}

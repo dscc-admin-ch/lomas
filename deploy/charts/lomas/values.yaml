@@ -40,6 +40,12 @@ config:
   #   secretAccessKey: "def"
   privateDbCredentials: []
 
+  # Longest expected job duration, in seconds. A job still in progress after this delay
+  # is considered lost (e.g. its worker was killed) and is queued again, so it must be
+  # longer than your longest job. It is also the default termination grace period of
+  # the worker, which finishes its current job before stopping.
+  jobExpirySeconds: 3600
+
   telemetry:
     enabled: false
     serviceName: lomas_server_app
@@ -73,7 +79,6 @@ server:
       oidcDiscoveryUrl: https://lomas-dex.example.com/.well-known/openid-configuration
       queryUserinfo: true
     cleanAdminDatabase: false # careful!
-    databaseJobExpiryDelay: "PT3M0S" # ISO 8601
     # Admin database backups go to S3 if enabled, otherwise to /backup (see pvc.backup).
     s3Backup:
       enabled: false
@@ -208,6 +213,10 @@ worker:
     tag: ""
     pullPolicy: ""
   replicaCount: 1
+  # Defaults to config.jobExpirySeconds. Node drains, cluster upgrades or spot instances
+  # may enforce a shorter limit: interrupted jobs are then queued again after
+  # config.jobExpirySeconds.
+  terminationGracePeriodSeconds: null
   config:
     loopInitDelay: 0.5 # initial delay (s) for server polling
     loopMaxDelay: 5.0 # maximum delay (s) for server polling

@@ -48,7 +48,7 @@ app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 
 {{/* bootstrap secret */}}
 {{- define "lomas.server.bootstrapSecretName" -}}
-{{- $secretName := .Values.server.runtime_args.bootstrap.existingSecret -}}
+{{- $secretName := .Values.server.config.bootstrap.existingSecret -}}
 {{- if $secretName -}}
     {{- printf "%s" (tpl $secretName $) -}}
 {{- else -}}
@@ -57,16 +57,16 @@ app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 {{- end -}}
 
 {{- define "lomas.server.bootstrapSecretKey" -}}
-    {{- if and .Values.server.runtime_args.bootstrap.existingSecret .Values.server.runtime_args.bootstrap.existingKey -}}
-        {{- printf "%s" (tpl .Values.server.runtime_args.bootstrap.existingKey $) -}}
+    {{- if and .Values.server.config.bootstrap.existingSecret .Values.server.config.bootstrap.existingSecretKey -}}
+        {{- printf "%s" (tpl .Values.server.config.bootstrap.existingSecretKey $) -}}
     {{- else -}}
         {{- printf "bootstrap" -}}
     {{- end -}}
 {{- end -}}
 
-{{/* woker api key secret */}}
+{{/* worker api key secret */}}
 {{- define "lomas.server.workerApiKeySecretName" -}}
-{{- $secretName := .Values.server.runtime_args.worker_api_key.existingSecret -}}
+{{- $secretName := .Values.config.workerApiKey.existingSecret -}}
 {{- if $secretName -}}
     {{- printf "%s" (tpl $secretName $) -}}
 {{- else -}}
@@ -75,8 +75,8 @@ app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 {{- end -}}
 
 {{- define "lomas.server.workerApiKeySecretKey" -}}
-    {{- if and .Values.server.runtime_args.worker_api_key.existingSecret .Values.server.runtime_args.worker_api_key.existingKey -}}
-        {{- printf "%s" (tpl .Values.server.runtime_args.worker_api_key.existingKey $) -}}
+    {{- if and .Values.config.workerApiKey.existingSecret .Values.config.workerApiKey.existingSecretKey -}}
+        {{- printf "%s" (tpl .Values.config.workerApiKey.existingSecretKey $) -}}
     {{- else -}}
         {{- printf "worker_api_key" -}}
     {{- end -}}
@@ -84,7 +84,7 @@ app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 
 {{/* s3 backup uri secret */}}
 {{- define "lomas.server.s3BackupUriSecretName" -}}
-{{- $secretName := .Values.server.runtime_args.s3Backup.uri.existingSecret -}}
+{{- $secretName := .Values.server.config.s3Backup.uri.existingSecret -}}
 {{- if $secretName -}}
     {{- printf "%s" (tpl $secretName $) -}}
 {{- else -}}
@@ -93,8 +93,8 @@ app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 {{- end -}}
 
 {{- define "lomas.server.s3BackupUriSecretKey" -}}
-    {{- if and .Values.server.runtime_args.s3Backup.uri.existingSecret .Values.server.runtime_args.s3Backup.uri.existingSecretKey -}}
-        {{- printf "%s" (tpl .Values.server.runtime_args.s3Backup.uri.existingSecretKey $) -}}
+    {{- if and .Values.server.config.s3Backup.uri.existingSecret .Values.server.config.s3Backup.uri.existingSecretKey -}}
+        {{- printf "%s" (tpl .Values.server.config.s3Backup.uri.existingSecretKey $) -}}
     {{- else -}}
         {{- printf "s3-backup-uri" -}}
     {{- end -}}
@@ -103,10 +103,10 @@ app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 {{/* Private DB credentials */}}
 {{- define "lomas.server.private-db-credentials-secrets" -}}
 {{- $result := list }}
-{{- range $i, $cred := .Values.server.runtime_args.private_db_credentials }}
+{{- range $i, $cred := .Values.config.privateDbCredentials }}
   {{- $name := "" }}
-  {{- if $cred.existing_secret }}
-    {{- $name = $cred.existing_secret }}
+  {{- if $cred.existingSecret }}
+    {{- $name = $cred.existingSecret }}
   {{- else }}
     {{- $name = printf "%s-private-db-credentials-%d" (include "lomas.fullname" $) $i }}
   {{- end }}

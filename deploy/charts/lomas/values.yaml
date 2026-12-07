@@ -1,7 +1,9 @@
-# General stuff
+# General
+##########################################################################
 global:
   imagePullSecrets: []
 
+  # Trusted CA bundle from a ConfigMap, mounted in the server and the dashboard.
   configCABundle:
     enabled: false
     name: ""
@@ -11,7 +13,35 @@ global:
 nameOverride: ""
 fullnameOverride: ""
 
-# Server / Worker
+# Lomas settings shared by the server and the worker
+##########################################################################
+config:
+  logLevel: "INFO"
+  lomasLogLevel: "DEBUG"
+  opendpFeatures: ["contrib", "idealized-numerics", "honest-but-curious"]
+
+  # API key the worker uses to authenticate to the server's admin port.
+  workerApiKey:
+    existingSecret: ""
+    existingSecretKey: ""
+    value: "deadbear"
+
+  # Credentials to the private databases (read by the worker).
+  # Each entry is either an existing secret holding the JSON credentials under
+  # the key "private-db-credentials", or the credentials themselves:
+  # - existingSecret: "my-s3-credentials"
+  # - credentialsName: "s3"
+  #   dbType: "S3_DB"
+  #   accessKeyId: "abc"
+  #   secretAccessKey: "def"
+  privateDbCredentials: []
+
+  telemetry:
+    enabled: false
+    serviceName: lomas_server_app
+    serviceId: default-host
+
+# Server
 ##########################################################################
 server:
   image:
@@ -19,56 +49,35 @@ server:
     tag: latest
     pullPolicy: Always
 
-  initContainers:
-    image:
-      repository: busybox
-      tag: 1.38
-    resources: {}
-
-  # Runtime args for server
-  runtime_args:
-    log_level: "INFO"
-    lomas_log_level: "DEBUG"
-    user_host_port: "48080"
-    admin_host_port: "48081"
-    worker_api_key:
-      existingSecret: ""
-      existingKey: ""
-      value: "deadbear"
-    private_db_credentials:
-      # - existing_secret: "" # Set this if there is an existing secret.
-      # - credentials_name: "s3" # Or set the credentials directly.
-      #   db_type: "S3_DB"
-      #   access_key_id: "abc"
-      #   secret_access_key: "def"
-    opendp_features: ["contrib", "idealized-numerics", "honest-but-curious"]
-    telemetry:
-      enabled: false
-      service_name: lomas_server_app
-      service_id: default-host
-    root_path: "/"
-    time_attack:
+  config:
+    rootPath: "/"
+    timeAttack:
       method: "jitter" # or "stall"
       magnitude: 1
-    submit_limit: 300
+    submitLimit: 300
     bootstrap:
       existingSecret: ""
-      existingKey: ""
+      existingSecretKey: ""
       value: "deadbeef"
     authenticator:
-      oidc_discovery_url: https://lomas-dex.example.com/.well-known/openid-configuration
-      query_userinfo: true
-      authentication_type: oidc
-    clean_admin_database: false # careful!
-    database_job_expiry_delay: "PT3M0S" # ISO 8601;
+      authenticationType: oidc # or free_pass
+      oidcDiscoveryUrl: https://lomas-dex.example.com/.well-known/openid-configuration
+      queryUserinfo: true
+    cleanAdminDatabase: false # careful!
+    databaseJobExpiryDelay: "PT3M0S" # ISO 8601
+    # Admin database backups go to S3 if enabled, otherwise to /backup (see pvc.backup).
     s3Backup:
-      enabled: false # If not enabled, local path backup will be enabled (see pvc.backup)
+      enabled: false
       uri:
         existingSecret: ""
         existingSecretKey: ""
         value: ""
-    worker_loop_init_delay: "0.5"
-    worker_loop_max_delay: "5.0"
+
+  # Ports the server listens on, in the pod.
+  containerPorts:
+    user: 48080
+    admin: 48081
+
   pvc:
     db: # used for sqlite admin db
       storageClassName: "" # is not set if empty string
@@ -102,10 +111,9 @@ server:
 
   service:
     type: ClusterIP
-    userPort: 8080
-    userPortName: user-http
-    adminPort: 8081
-    adminPortName: admin-http
+    ports:
+      user: 8080 # user API, exposed by the ingress / route
+      admin: 8081 # admin API and worker API, cluster internal
 
   ingress:
     enabled: false
@@ -116,7 +124,8 @@ server:
     tls:
       enabled: false
       secretName: "" # if empty, the ingress controller's default certificate is used
-  # Openshift route for Openshift clusters.
+
+  # OpenShift route, instead of the ingress on OpenShift clusters.
   route:
     enabled: true
     annotations: {}
@@ -125,6 +134,7 @@ server:
       insecureEdgeTerminationPolicy: Redirect
       termination: edge
 
+  # Service account used by the server and the worker.
   serviceAccount:
     create: false
     annotations: {}
@@ -137,8 +147,13 @@ server:
   tolerations: []
   affinity: {}
 
+# Worker
+##########################################################################
 worker:
   replicaCount: 1
+  config:
+    loopInitDelay: 0.5 # initial delay (s) for server polling
+    loopMaxDelay: 5.0 # maximum delay (s) for server polling
   resources: {}
   podAnnotations: {}
   podSecurityContext: {}
@@ -147,9 +162,8 @@ worker:
   tolerations: []
   affinity: {}
 
-# Lomas Administration
+# Lomas administration
 ##########################################################################
-
 demoSetupJob:
   create: true
 
@@ -182,16 +196,16 @@ dashboard:
     pullPolicy: Always
 
   config:
-    # Specified here in case server ingress not managed by this chart.
+    # Server address reachable by the dashboard's users.
     serverUrl: "https://lomas.example.com/"
 
   serverConfig:
-    port: "8501"
+    port: 8501
     baseUrlPath: ""
 
   streamlitServerSecrets:
     existingSecret: ""
-    existingSecretKey: ""
+    existingSecretKey: "" # defaults to secrets.toml
     value: # Following in TOML format if stored in secret.
       auth:
         clientId: lomas_dashboard
@@ -206,7 +220,6 @@ dashboard:
   service:
     type: ClusterIP
     port: 80
-    portName: http
 
   ingress:
     enabled: false
@@ -217,7 +230,7 @@ dashboard:
     tls:
       enabled: false
       secretName: ""
-  # Openshift route for Openshift clusters.
+  # OpenShift route, instead of the ingress on OpenShift clusters.
   route:
     enabled: true
     annotations: {}
@@ -233,14 +246,7 @@ dashboard:
   resources: {}
   podAnnotations: {}
   podSecurityContext: {}
-    # fsGroup: 2000
   securityContext: {}
-    # capabilities:
-    #   drop:
-    #   - ALL
-    # readOnlyRootFilesystem: true
-    # runAsNonRoot: true
-    # runAsUser: 1000
   nodeSelector: {}
   tolerations: []
   affinity: {}
@@ -256,9 +262,10 @@ loki:
 
   service:
     port: 3100
-    target_port: 3100
+    targetPort: 3100
     type: ClusterIP
 
+  # Loki configuration (Loki's own keys).
   config:
     auth_enabled: false
     limits_config:
@@ -303,7 +310,7 @@ loki:
 
   resources: {}
 
-# Opentelemetry-Collector
+# OpenTelemetry collector
 ##########################################################################
 otel:
   create: false
@@ -313,7 +320,7 @@ otel:
   service:
     type: ClusterIP
     port: 4317
-    target_port: 4317
+    targetPort: 4317
   config:
     processors:
       batch:
@@ -322,9 +329,9 @@ otel:
       prometheus:
         port: 8889
     extension:
-      health_check_port: 13133
-      pprof_port: 1777
-      zpages_port: 55679
+      healthCheckPort: 13133
+      pprofPort: 1777
+      zpagesPort: 55679
   podAnnotations: {}
   podSecurityContext: {}
   resources: {}
@@ -338,11 +345,11 @@ prometheus:
     tag: v3.4.0
   service:
     port: 9091
-    target_port: 9091
+    targetPort: 9091
     type: ClusterIP
   config:
-    scrape_interval: 5s
-    evaluation_interval: 5s
+    scrapeInterval: 5s
+    evaluationInterval: 5s
   podAnnotations: {}
   podSecurityContext: {}
     # fsGroup: 10001 # Match container group rights for volume access
@@ -366,8 +373,9 @@ tempo:
   service:
     type: ClusterIP
     port: 3000
-    target_port: 3000
+    targetPort: 3000
 
+  # Tempo configuration (Tempo's own keys).
   config:
     stream_over_http_enabled: true
     receivers:
@@ -405,8 +413,9 @@ grafana:
   service:
     type: ClusterIP
     port: 3000
-    target_port: 3000
+    targetPort: 3000
 
+  # Grafana datasource provisioning (Grafana's own keys).
   apiVersion: 1
   datasources:
     prometheus:
@@ -449,8 +458,8 @@ grafana:
         httpHeaderValue1: "tenant1"
 
   security:
-    admin_user: "admin"
-    admin_password: "admin"
+    adminUser: "admin"
+    adminPassword: "admin"
 
   ingress:
     enabled: true
@@ -461,7 +470,7 @@ grafana:
     tls:
       enabled: false
       secretName: ""
-  # Openshift route for Openshift clusters.
+  # OpenShift route, instead of the ingress on OpenShift clusters.
   route:
     enabled: false
     annotations: {}

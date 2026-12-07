@@ -52,18 +52,18 @@ spec:
                 name: {{ include "lomas.server.bootstrapSecretName" . }}
                 key: {{ include "lomas.server.bootstrapSecretKey" . }}
           - name: LOMAS_SERVER_USER_HOST_PORT
-            value: "{{ .Values.server.runtime_args.user_host_port }}"
+            value: {{ .Values.server.containerPorts.user | quote }}
           - name: LOMAS_SERVER_ADMIN_HOST_PORT
-            value: "{{ .Values.server.service.adminPort }}"
+            value: {{ .Values.server.service.ports.admin | quote }}
           - name: LOMAS_SERVER_WORKER_API_KEY
             valueFrom:
               secretKeyRef:
                 name: {{ include "lomas.server.workerApiKeySecretName" . }}
                 key: {{ include "lomas.server.workerApiKeySecretKey" . }}
           - name: LOMAS_SERVER_LOG_LEVEL
-            value: "{{ .Values.server.runtime_args.log_level }}"
+            value: {{ .Values.config.logLevel | quote }}
           - name: LOMAS_SERVER_LOMAS_LOG_LEVEL
-            value: "{{ .Values.server.runtime_args.lomas_log_level }}"
+            value: {{ .Values.config.lomasLogLevel | quote }}
           {{- range $i, $credSecretName := (include "lomas.server.private-db-credentials-secrets" $) | fromYamlArray }}
           - name: LOMAS_SERVER_PRIVATE_DB_CREDENTIALS__{{ $i }}
             valueFrom:
@@ -72,23 +72,23 @@ spec:
                 key: private-db-credentials
           {{- end }}
           - name: LOMAS_SERVER_TELEMETRY__ENABLED
-            value: "{{ .Values.server.runtime_args.telemetry.enabled }}"
+            value: {{ .Values.config.telemetry.enabled | quote }}
           - name: LOMAS_SERVER_TELEMETRY__SERVICE_NAME
-            value: "{{ .Values.server.runtime_args.telemetry.service_name}}"
+            value: {{ .Values.config.telemetry.serviceName | quote }}
           - name: LOMAS_SERVER_TELEMETRY__SERVICE_ID
-            value: "{{ .Values.server.runtime_args.telemetry.service_id}}"
+            value: {{ .Values.config.telemetry.serviceId | quote }}
           - name: LOMAS_SERVER_TELEMETRY__COLLECTOR_ENDPOINT
             value: "http://{{ include "lomas.otel.fullname" . }}:{{ .Values.otel.service.port }}"
           - name: LOMAS_SERVER_TELEMETRY__COLLECTOR_INSECURE
             value: "true"
           - name: LOMAS_SERVER_OPENDP_FEATURES
-            value: '{{ toJson .Values.server.runtime_args.opendp_features }}'
+            value: '{{ toJson .Values.config.opendpFeatures }}'
           - name: LOMAS_SERVER_SERVER_HOST_ADDR
             value: '{{ include "lomas.server.fullname" .}}'
           - name: LOMAS_SERVER_WORKER_LOOP_INIT_DELAY
-            value: "{{ .Values.server.runtime_args.worker_loop_init_delay}}"
+            value: {{ .Values.worker.config.loopInitDelay | quote }}
           - name: LOMAS_SERVER_WORKER_LOOP_MAX_DELAY
-            value: "{{ .Values.server.runtime_args.worker_loop_max_delay}}"
+            value: {{ .Values.worker.config.loopMaxDelay | quote }}
       volumes:
         {{- if .Values.server.pvc.data.enabled }}
         - name: data

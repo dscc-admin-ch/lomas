@@ -14,7 +14,7 @@ spec:
   host: {{ .Values.server.route.hostname | quote }}
   path: /
   port:
-    targetPort: {{ .Values.server.service.userPortName }}
+    targetPort: user-http
   to:
     kind: Service
     name: {{ $fullName }}

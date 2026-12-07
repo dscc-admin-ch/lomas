@@ -42,10 +42,10 @@ spec:
         imagePullPolicy: {{ .Values.server.image.pullPolicy }}
         ports:
           - name: user-http
-            containerPort: {{ .Values.server.runtime_args.user_host_port }}
+            containerPort: {{ .Values.server.containerPorts.user }}
             protocol: TCP
           - name: admin-http
-            containerPort: {{ .Values.server.runtime_args.admin_host_port }}
+            containerPort: {{ .Values.server.containerPorts.admin }}
             protocol: TCP
         volumeMounts:
           - name: db
@@ -72,33 +72,33 @@ spec:
           - name: LOMAS_SERVER_BIND_IP
             value: "0.0.0.0"
           - name: LOMAS_SERVER_USER_HOST_PORT
-            value: "{{ .Values.server.runtime_args.user_host_port }}"
+            value: {{ .Values.server.containerPorts.user | quote }}
           - name: LOMAS_SERVER_ADMIN_HOST_PORT
-            value: "{{ .Values.server.runtime_args.admin_host_port }}"
+            value: {{ .Values.server.containerPorts.admin | quote }}
           - name: LOMAS_SERVER_WORKER_API_KEY
             valueFrom:
               secretKeyRef:
                 name: {{ include "lomas.server.workerApiKeySecretName" . }}
                 key: {{ include "lomas.server.workerApiKeySecretKey" . }}
           - name: LOMAS_SERVER_ROOT_PATH
-            value: "{{ .Values.server.runtime_args.root_path }}"
+            value: {{ .Values.server.config.rootPath | quote }}
           - name: LOMAS_SERVER_LOG_LEVEL
-            value: "{{ .Values.server.runtime_args.log_level }}"
+            value: {{ .Values.config.logLevel | quote }}
           - name: LOMAS_SERVER_LOMAS_LOG_LEVEL
-            value: "{{ .Values.server.runtime_args.lomas_log_level }}"
+            value: {{ .Values.config.lomasLogLevel | quote }}
           - name: LOMAS_SERVER_SUBMIT_LIMIT
-            value: "{{ .Values.server.runtime_args.submit_limit }}"
+            value: {{ .Values.server.config.submitLimit | quote }}
           - name: LOMAS_SERVER_TIME_ATTACK__METHOD
-            value: "{{ .Values.server.runtime_args.time_attack.method }}"
+            value: {{ .Values.server.config.timeAttack.method | quote }}
           - name: LOMAS_SERVER_TIME_ATTACK__MAGNITUDE
-            value: "{{ .Values.server.runtime_args.time_attack.magnitude }}"
+            value: {{ .Values.server.config.timeAttack.magnitude | quote }}
           - name: LOMAS_SERVER_DATABASE_DIRECTORY
             value: "/db/"
           - name: LOMAS_SERVER_DATABASE_JOB_EXPIRY_DELAY
-            value: "{{ .Values.server.runtime_args.database_job_expiry_delay }}"
+            value: {{ .Values.server.config.databaseJobExpiryDelay | quote }}
           - name: LOMAS_SERVER_CLEAN_ADMIN_DATABASE
-            value: "{{ .Values.server.runtime_args.clean_admin_database }}"
-          {{- if not .Values.server.runtime_args.s3Backup.enabled }}
+            value: {{ .Values.server.config.cleanAdminDatabase | quote }}
+          {{- if not .Values.server.config.s3Backup.enabled }}
           - name: LOMAS_SERVER_BACKUP__LOCAL_DIRECTORY
             value: "/backup/"
           {{- else }}
@@ -111,11 +111,11 @@ spec:
           - name: LOMAS_SERVER_DATA_DIRECTORY
             value: "/data"
           - name: LOMAS_SERVER_AUTHENTICATOR__AUTHENTICATION_TYPE
-            value: "{{ .Values.server.runtime_args.authenticator.authentication_type }}"
+            value: {{ .Values.server.config.authenticator.authenticationType | quote }}
           - name: LOMAS_SERVER_AUTHENTICATOR__OIDC_DISCOVERY_URL
-            value: "{{ .Values.server.runtime_args.authenticator.oidc_discovery_url }}"
+            value: {{ .Values.server.config.authenticator.oidcDiscoveryUrl | quote }}
           - name: LOMAS_SERVER_AUTHENTICATOR__QUERY_USERINFO
-            value: "{{ .Values.server.runtime_args.authenticator.query_userinfo }}"
+            value: {{ .Values.server.config.authenticator.queryUserinfo | quote }}
           {{- range $i, $credSecretName := (include "lomas.server.private-db-credentials-secrets" $) | fromYamlArray }}
           - name: LOMAS_SERVER_PRIVATE_DB_CREDENTIALS__{{ $i }}
             valueFrom:
@@ -124,17 +124,17 @@ spec:
                 key: private-db-credentials
           {{- end }}
           - name: LOMAS_SERVER_TELEMETRY__ENABLED
-            value: "{{ .Values.server.runtime_args.telemetry.enabled }}"
+            value: {{ .Values.config.telemetry.enabled | quote }}
           - name: LOMAS_SERVER_TELEMETRY__SERVICE_NAME
-            value: "{{ .Values.server.runtime_args.telemetry.service_name }}"
+            value: {{ .Values.config.telemetry.serviceName | quote }}
           - name: LOMAS_SERVER_TELEMETRY__SERVICE_ID
-            value: "{{ .Values.server.runtime_args.telemetry.service_id}}"
+            value: {{ .Values.config.telemetry.serviceId | quote }}
           - name: LOMAS_SERVER_TELEMETRY__COLLECTOR_ENDPOINT
             value: "http://{{ include "lomas.otel.fullname" . }}:{{ .Values.otel.service.port }}"
           - name: LOMAS_SERVER_TELEMETRY__COLLECTOR_INSECURE
             value: "true"
           - name: LOMAS_SERVER_OPENDP_FEATURES
-            value: '{{ toJson .Values.server.runtime_args.opendp_features }}'
+            value: '{{ toJson .Values.config.opendpFeatures }}'
           {{- if .Values.global.configCABundle.enabled }}
           - name: REQUESTS_CA_BUNDLE
             value: "/etc/ssl/certs/{{ .Values.global.configCABundle.filename }}"
@@ -144,7 +144,7 @@ spec:
       volumes:
         - name: db
           persistentVolumeClaim:
-            claimName: {{ include "lomas.server.dbPVCName" .}}
+            claimName: {{ include "lomas.server.dbPVCName" . }}
         {{- if .Values.server.pvc.data.enabled }}
         - name: data
           persistentVolumeClaim:

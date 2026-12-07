@@ -1,3 +1,4 @@
+{{- if .Values.loki.create }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -19,3 +20,4 @@ spec:
       storage: {{ .Values.loki.pvc.sizeLimit | quote }}
     requests:
       storage: {{ .Values.loki.pvc.sizeRequest | quote }}
+{{- end }}

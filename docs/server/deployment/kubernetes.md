@@ -35,14 +35,30 @@ The source code for the chart can be found in the project repository under `depl
 helm show values lomas/lomas-server > values.yaml
 ```
 
-Alternatively, copy the file from `deploy/charts/lomas/values.yaml` in the project repository. 3. **Update the values file:** You need to update at least the following urls for the chart to work: - `server.config.authenticator.oidcDiscoveryUrl`, set this to your IdP's discovery url, or Dex's if enabled. - `server.ingress.hostname`: Choose a hostname supported by your cluster. - `demoSetupJob.config.serverUrl`: Set this to the server hostname. - `dashboard.streamlitServerSecrets`: Set the `redirectUri`s address to the dashboard ingress and the `serverMetadataUrl` to your IdP's discovery endpoint. - `dashboard.ingress.hostname`: Choose a hostname supported by your cluster. - `dex.ingress.hosts.host`: Choose a hostname supported by your cluster. Reminder, Dex is only included for testing purposes, do not use in production! 4. **Install the chart:** Run
+Alternatively, copy the file from `deploy/charts/lomas/values.yaml` in the project repository. The default values deploy the server and the worker only, for a production deployment on a standard Kubernetes cluster.
 
-```.sh
-helm install lomas-sever lomas/lomas-server -f values.yaml
+3. **Update the values file:** You need to update at least the following for the chart to work:
+   - `server.config.authenticator.oidcDiscoveryUrl`: your IdP's discovery url.
+   - `server.ingress.hostname`: a hostname supported by your cluster (on OpenShift, use `server.route` instead of `server.ingress`).
+   - `server.config.bootstrap` and `config.workerApiKey`: they have no default and the installation fails until they are set, see [secret management](#kubernetes-secret-management). Use long random values, e.g. `openssl rand -hex 32`.
 
+4. **Install the chart:** Run
+
+```sh
+helm install lomas lomas/lomas-server -f values.yaml
 ```
 
-5. The chart's post-installation notes will show the server and dashboard urls. You can continue to the [administration section](../administration/index.md) for how to administer your Lomas instance.
+5. The chart's post-installation notes will show the server url. You can continue to the [administration section](../administration/index.md) for how to administer your Lomas instance.
+
+## Demo deployment
+
+`deploy/charts/lomas/values-demo.yaml` enables all components on top of the defaults: Dex as identity provider, the administration dashboard, the demo setup job and the observability stack (OpenTelemetry collector, Prometheus, Loki, Tempo, Grafana). Replace the `example.com` hostnames, then:
+
+```sh
+helm install lomas lomas/lomas-server -f values-demo.yaml
+```
+
+Dex is only included for testing purposes, do not use it in production!
 
 ## Production notes
 
@@ -70,7 +86,7 @@ Here is a list of all secret resources used/created by the Lomas chart.
 - **Admin dashboard**
   - Streamlit requires a secret file in TOML format for getting information related to authentication.
   - Existing secret: `dashboard.streamlitServerSecrets.existingSecret` and `dashboard.streamlitServerSecrets.existingSecretKey`.
-  - `dashboard.streamlitServerSecrets.value` is used to set the value directly.
+  - `dashboard.streamlitServerSecrets.value` is used to set the value directly. Its `auth` fields have no default: set them (the client must match the OIDC provider, e.g. Dex), or the installation fails when the dashboard is enabled.
 - **Private DB Credentials**
   - Credentials for external private databases are read by the Lomas server and worker through their configs and thus also injected as environment variables via Kubernetes secrets.
   - For each set of credentials to a private database, add an element to the list `config.privateDbCredentials`, either:

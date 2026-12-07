@@ -1,3 +1,7 @@
+# Default values: a production deployment of the lomas server and worker on a
+# standard Kubernetes cluster. Demo components (dex, dashboard, demo setup job,
+# observability stack) are disabled: see values-demo.yaml to enable them.
+
 # General
 ##########################################################################
 global:
@@ -24,7 +28,7 @@ config:
   workerApiKey:
     existingSecret: ""
     existingSecretKey: ""
-    value: "deadbear"
+    value: "" # required unless existingSecret is set
 
   # Credentials to the private databases (read by the worker).
   # Each entry is either an existing secret holding the JSON credentials under
@@ -63,7 +67,7 @@ server:
     bootstrap:
       existingSecret: ""
       existingSecretKey: ""
-      value: "deadbeef"
+      value: "" # required unless existingSecret is set
     authenticator:
       authenticationType: oidc # or free_pass
       oidcDiscoveryUrl: https://lomas-dex.example.com/.well-known/openid-configuration
@@ -114,7 +118,7 @@ server:
       admin: 8081 # admin API and worker API, cluster internal
 
   ingress:
-    enabled: false
+    enabled: true
     className: "nginx"
     annotations:
       nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
@@ -125,7 +129,7 @@ server:
 
   # OpenShift route, instead of the ingress on OpenShift clusters.
   route:
-    enabled: true
+    enabled: false
     annotations: {}
     hostname: "lomas.example.com"
     tls:
@@ -160,10 +164,10 @@ worker:
   tolerations: []
   affinity: {}
 
-# Lomas administration
+# Lomas administration (demo)
 ##########################################################################
 demoSetupJob:
-  create: true
+  create: false
 
   image:
     repository: dsccadminch/lomas-raw
@@ -186,7 +190,7 @@ demoSetupJob:
   affinity: {}
 
 dashboard:
-  enabled: true
+  enabled: false
 
   image:
     repository: dsccadminch/lomas-raw
@@ -204,13 +208,21 @@ dashboard:
   streamlitServerSecrets:
     existingSecret: ""
     existingSecretKey: "" # defaults to secrets.toml
-    value: # Following in TOML format if stored in secret.
+    # Streamlit auth settings, rendered as the [auth] table of secrets.toml (the
+    # format of existingSecret). Required unless existingSecret is set. Example:
+    #   auth:
+    #     clientId: lomas_dashboard
+    #     clientSecret: <OIDC client secret>
+    #     redirectUri: https://lomas-dashboard.example.com/oauth2callback
+    #     serverMetadataUrl: https://lomas-dex.example.com/.well-known/openid-configuration
+    #     cookieSecret: <long random value>
+    value:
       auth:
-        clientId: lomas_dashboard
-        clientSecret: lomas_dashboard
-        redirectUri: https://lomas-dashboard.example.com/oauth2callback
-        serverMetadataUrl: https://lomas-dex.example.com/.well-known/openid-configuration
-        cookieSecret: changeme
+        clientId: ""
+        clientSecret: ""
+        redirectUri: ""
+        serverMetadataUrl: ""
+        cookieSecret: ""
         exposeTokens:
           - access
           - id
@@ -220,7 +232,7 @@ dashboard:
     port: 80
 
   ingress:
-    enabled: false
+    enabled: true
     className: "nginx"
     annotations:
       nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
@@ -230,7 +242,7 @@ dashboard:
       secretName: ""
   # OpenShift route, instead of the ingress on OpenShift clusters.
   route:
-    enabled: true
+    enabled: false
     annotations: {}
     hostname: "lomas-dashboard.example.com"
     tls:
@@ -249,7 +261,7 @@ dashboard:
   tolerations: []
   affinity: {}
 
-# Loki
+# Loki (demo)
 ##########################################################################
 loki:
   create: false
@@ -305,7 +317,7 @@ loki:
 
   resources: {}
 
-# OpenTelemetry collector
+# OpenTelemetry collector (demo)
 ##########################################################################
 otel:
   create: false
@@ -331,7 +343,7 @@ otel:
   podSecurityContext: {}
   resources: {}
 
-# Prometheus
+# Prometheus (demo)
 ##########################################################################
 prometheus:
   create: false
@@ -355,7 +367,7 @@ prometheus:
       resourcePolicy: ""
   resources: {}
 
-# Tempo
+# Tempo (demo)
 ##########################################################################
 tempo:
   create: false
@@ -390,7 +402,7 @@ tempo:
       resourcePolicy: ""
   resources: {}
 
-# Grafana
+# Grafana (demo)
 ##########################################################################
 grafana:
   create: false
@@ -455,7 +467,7 @@ grafana:
     className: "nginx"
     annotations:
       nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
-    hostname: "example.com"
+    hostname: "lomas-grafana.example.com"
     tls:
       enabled: false
       secretName: ""
@@ -463,7 +475,7 @@ grafana:
   route:
     enabled: false
     annotations: {}
-    hostname: "example.com"
+    hostname: "lomas-grafana.example.com"
     tls:
       insecureEdgeTerminationPolicy: Redirect
       termination: edge
@@ -472,71 +484,7 @@ grafana:
   resources: {}
 
 ##########################################################################
-# Lomas Chart Dependencies
+# Dex (chart dependency), for demo purposes only! See values-demo.yaml.
 ##########################################################################
-
-# Dex
-##########################################################################
-
-##########################################################################
-# ! For demo purposes only !
-##########################################################################
-
 dex:
-  create: true
-  fullnameOverride: "lomas-dex"
-
-  image:
-    pullPolicy: "IfNotPresent"
-    repository: "ghcr.io/dexidp/dex"
-    tag: ""
-
-  imagePullSecrets: []
-
-  ingress:
-    enabled: false
-    hosts:
-      - host: "lomas-dex.example.com"
-        paths:
-          - path: /
-            pathType: Prefix
-
-  route: # Route is implemented by lomas chart.
-    enabled: true
-    annotations: {}
-    hostname: "lomas-dex.example.com"
-    tls:
-      insecureEdgeTerminationPolicy: Redirect
-      termination: edge
-
-  rbac:
-    create: false
-  serviceAccount:
-    create: false
-  grpc:
-    enabled: true
-  service:
-    ports:
-      http:
-        port: 4445
-      grpc:
-        port: 4446
-  config:
-    storage:
-      type: "memory"
-    enablePasswordDB: true
-    issuer: https://lomas-dex.example.com
-    oauth2:
-      passwordConnector: local
-    staticClients:
-      - id: lomas_client
-        name: lomas_client
-        public: true
-        redirectURIs:
-          - /device/callback
-      - id: lomas_dashboard
-        name: lomas_dashboard
-        public: false
-        redirectURIs:
-          - https://lomas-dashboard.example.com/oauth2callback
-        secret: lomas_dashboard
+  create: false

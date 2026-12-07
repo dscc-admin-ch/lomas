@@ -17,8 +17,6 @@ spec:
   storageClassName: {{ .Values.tempo.pvc.storageClassName | quote }}
   {{- end }}
   resources:
-    limits:
-      storage: {{ .Values.tempo.pvc.sizeLimit | quote }}
     requests:
-      storage: {{ .Values.tempo.pvc.sizeRequest | quote }}
+      storage: {{ .Values.tempo.pvc.size | quote }}
 {{- end }}

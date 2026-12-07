@@ -16,8 +16,6 @@ spec:
   storageClassName: {{ .Values.loki.pvc.storageClassName | quote }}
   {{- end }}
   resources:
-    limits:
-      storage: {{ .Values.loki.pvc.sizeLimit | quote }}
     requests:
-      storage: {{ .Values.loki.pvc.sizeRequest | quote }}
+      storage: {{ .Values.loki.pvc.size | quote }}
 {{- end }}

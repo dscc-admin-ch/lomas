@@ -16,8 +16,6 @@ spec:
   storageClassName: {{ .Values.prometheus.pvc.storageClassName | quote }}
   {{- end }}
   resources:
-    limits:
-      storage: {{ .Values.prometheus.pvc.sizeLimit | quote }}
     requests:
-      storage: {{ .Values.prometheus.pvc.sizeRequest | quote }}
+      storage: {{ .Values.prometheus.pvc.size | quote }}
 {{- end }}

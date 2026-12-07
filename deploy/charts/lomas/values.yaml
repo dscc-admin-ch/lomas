@@ -79,34 +79,27 @@ server:
     admin: 48081
 
   pvc:
-    db: # used for sqlite admin db
-      storageClassName: "" # is not set if empty string
-      sizeLimit: 500Mi
-      sizeRequest: 500Mi
+    db: # SQLite admin database
+      storageClassName: "" # cluster default if empty
+      size: 500Mi
       accessMode: "ReadWriteOnce"
       persistence:
         # If set to "keep", sets the helm/resource-policy of the pvc to keep,
         # so that the pvc is not deleted across reinstalls.
         resourcePolicy: ""
-    backup: # used for local database backups
+    backup: # local admin database backups
       enabled: true
-      storageClassName: "" # is not set if empty string
-      sizeLimit: 2Gi
-      sizeRequest: 1Gi
+      storageClassName: ""
+      size: 1Gi
       accessMode: "ReadWriteOnce"
       persistence:
-        # If set to "keep", sets the helm/resource-policy of the pvc to keep,
-        # so that the pvc is not deleted across reinstalls.
         resourcePolicy: ""
-    data: # used for storing data (e.g. csv), mounted to /data at both server and worker.
+    data: # data (e.g. csv), mounted at /data in the server and the worker
       enabled: true
-      storageClassName: "" # is not set if empty string
-      sizeLimit: 2Gi
-      sizeRequest: 1Gi
+      storageClassName: ""
+      size: 1Gi
       accessMode: "ReadWriteMany"
       persistence:
-        # If set to "keep", sets the helm/resource-policy of the pvc to keep,
-        # so that the pvc is not deleted across reinstalls.
         resourcePolicy: ""
 
   service:
@@ -300,12 +293,9 @@ loki:
   podSecurityContext: {}
     # fsGroup: 10001 # Match container group rights for volume access
   pvc:
-    storageClassName: "" # is not set if empty string
-    sizeLimit: 1Gi
-    sizeRequest: 1Gi
+    storageClassName: ""
+    size: 1Gi
     persistence:
-      # If set to "keep", sets the helm/resource-policy of the pvc to keep,
-      # so that the pvc is not deleted across reinstalls.
       resourcePolicy: ""
 
   resources: {}
@@ -354,12 +344,9 @@ prometheus:
   podSecurityContext: {}
     # fsGroup: 10001 # Match container group rights for volume access
   pvc:
-    storageClassName: "" # is not set if empty string
-    sizeLimit: 1Gi
-    sizeRequest: 1Gi
+    storageClassName: ""
+    size: 1Gi
     persistence:
-      # If set to "keep", sets the helm/resource-policy of the pvc to keep,
-      # so that the pvc is not deleted across reinstalls.
       resourcePolicy: ""
   resources: {}
 
@@ -392,12 +379,9 @@ tempo:
   podSecurityContext: {}
     # fsGroup: 10001 # Match container group rights for volume access
   pvc:
-    storageClassName: "" # is not set if empty string
-    sizeLimit: 1Gi
-    sizeRequest: 1Gi
+    storageClassName: ""
+    size: 1Gi
     persistence:
-      # If set to "keep", sets the helm/resource-policy of the pvc to keep,
-      # so that the pvc is not deleted across reinstalls.
       resourcePolicy: ""
   resources: {}
 

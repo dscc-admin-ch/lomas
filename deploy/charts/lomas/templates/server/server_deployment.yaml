@@ -72,7 +72,7 @@ spec:
               secretKeyRef:
                 name: {{ include "lomas.server.workerApiKeySecretName" . }}
                 key: {{ include "lomas.server.workerApiKeySecretKey" . }}
-          - name: LOMAS_SERVER__ROOT_PATH
+          - name: LOMAS_SERVER_ROOT_PATH
             value: "{{ .Values.server.runtime_args.root_path }}"
           - name: LOMAS_SERVER_LOG_LEVEL
             value: "{{ .Values.server.runtime_args.log_level }}"
@@ -84,9 +84,9 @@ spec:
             value: "{{ .Values.server.runtime_args.time_attack.method }}"
           - name: LOMAS_SERVER_TIME_ATTACK__MAGNITUDE
             value: "{{ .Values.server.runtime_args.time_attack.magnitude }}"
-          - name: LOMAS_SERVER_ADMIN_DATABASE_DIRECTORY
+          - name: LOMAS_SERVER_DATABASE_DIRECTORY
             value: "/db/"
-          - name: LOMAS_SERVER_ADMIN_DATABASE_JOB_EXPIRY_DELAY
+          - name: LOMAS_SERVER_DATABASE_JOB_EXPIRY_DELAY
             value: "{{ .Values.server.runtime_args.database_job_expiry_delay }}"
           - name: LOMAS_SERVER_CLEAN_ADMIN_DATABASE
             value: "{{ .Values.server.runtime_args.clean_admin_database }}"

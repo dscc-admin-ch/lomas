@@ -59,15 +59,15 @@ Create the name of the service account to use
 Secret
 */}}
 {{- define "lomas.dashboard.secretName" -}}
-    {{- if and .Values.dashboard.streamlitServerSecrets.existingSecret .Values.dashboard.streamlitServerSecrets.existingKey -}}
+    {{- if .Values.dashboard.streamlitServerSecrets.existingSecret -}}
         {{- printf "%s" (tpl .Values.dashboard.streamlitServerSecrets.existingSecret $) -}}
     {{- else -}}
         {{ include "lomas.dashboard.fullname" .}}
     {{- end -}}
 {{- end -}}
 {{- define "lomas.dashboard.secretKey" -}}
-    {{- if and .Values.dashboard.streamlitServerSecrets.existingSecret .Values.dashboard.streamlitServerSecrets.existingKey -}}
-        {{- printf "%s" (tpl .Values.dashboard.streamlitServerSecrets.existingKey $) -}}
+    {{- if and .Values.dashboard.streamlitServerSecrets.existingSecret .Values.dashboard.streamlitServerSecrets.existingSecretKey -}}
+        {{- printf "%s" (tpl .Values.dashboard.streamlitServerSecrets.existingSecretKey $) -}}
     {{- else -}}
         {{- printf "secrets.toml" -}}
     {{- end -}}

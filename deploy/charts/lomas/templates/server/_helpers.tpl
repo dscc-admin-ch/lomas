@@ -93,8 +93,8 @@ app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 {{- end -}}
 
 {{- define "lomas.server.s3BackupUriSecretKey" -}}
-    {{- if and .Values.server.runtime_args.s3Backup.uri.existingSecret .Values.server.runtime_args.s3Backup.uri.existingKey -}}
-        {{- printf "%s" (tpl .Values.server.runtime_args.s3Backup.uri.existingKey $) -}}
+    {{- if and .Values.server.runtime_args.s3Backup.uri.existingSecret .Values.server.runtime_args.s3Backup.uri.existingSecretKey -}}
+        {{- printf "%s" (tpl .Values.server.runtime_args.s3Backup.uri.existingSecretKey $) -}}
     {{- else -}}
         {{- printf "s3-backup-uri" -}}
     {{- end -}}

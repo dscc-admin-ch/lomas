@@ -13,6 +13,35 @@ This page gives general information about developer workflows in the Lomas proje
 - **release/vx.y.z**: These are release branches (for version vx.y.z). They always branch off from develop.
   Once the release process is complete (see below), the release branch is merged to both master and develop via GitHub pull requests.
 
+## Use of LLMs
+
+The following rules apply for a trial period, after which they will be reviewed. They cover any content produced with an LLM (coding assistant, chatbot): code, tests, documentation, commit messages and pull request descriptions.
+
+### Responsibility
+
+- LLMs may be used to generate code.
+- Every commit is authored by a human. Do not list an LLM as author or co-author. The author takes full responsibility for the code, as if they had written it themselves.
+- The author must understand 100% of the code they submit, and be able to explain and defend every line of it in review. If you cannot, do not submit it.
+- An LLM never acts on GitHub on its own: no pushes, pull requests, issues or review comments that a human has not read and approved first.
+
+### Data and licensing
+
+- Do not give an LLM service confidential data: private datasets, credentials, secrets, or data covered by your organisation's rules. Follow your organisation's rules on which tools may be used.
+- Submitted code must be compatible with the project's MIT license: do not submit code an LLM reproduced from a project with an incompatible license.
+
+### Commits and disclosure
+
+- Commits must be small, self-contained and easy to review: one logical change each, with its tests and docs, building and passing tests on its own.
+- End commits with a meaningful LLM contribution with an `Assisted-by:` trailer naming the tool, e.g. `Assisted-by: Claude Code`. No trailer is needed for single-line completions, formatting or typo fixes; when in doubt, add it.
+- In the pull request description, say which parts were generated and how you tested them.
+
+### Review
+
+- Reviewers apply at least the same scrutiny as for code written entirely by a human.
+- Review time is limited and generating code is cheap. Reviewers may close pull requests without a detailed review when they are not well explained or the author cannot defend them in review, in particular when many are opened at once.
+- Review generated tests as carefully as the code: check that they test the intended behaviour, not just what the code happens to do.
+- Pay particular attention to privacy- and security-critical code (differential privacy mechanisms, privacy budget accounting, authentication): a mistake there leaks data instead of failing a test.
+
 ## Devenv
 
 We use [devenv](https://devenv.sh/) devenv to setup our development environent. You can run the following steps to install nix and devenv:

@@ -31,6 +31,50 @@ app.kubernetes.io/component: {{ include "lomas.server.name" . }}
 app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 {{- end }}
 
+{{/*
+Images: "repository@digest" if a digest is set, else "repository:tag".
+The worker and the dashboard fall back to the server image for each unset field; they
+only inherit the server digest if they override neither repository nor tag (otherwise
+the digest would pin another image).
+The demo setup job keeps its own image: a Job's pod template cannot be changed, so
+following the server image would make helm upgrade fail whenever the server image changes.
+*/}}
+{{- define "lomas.image" -}}
+{{- if .digest }}
+{{- printf "%s@%s" .repository .digest }}
+{{- else }}
+{{- printf "%s:%s" .repository (toString .tag) }}
+{{- end }}
+{{- end }}
+{{- define "lomas.server.image" -}}
+{{- include "lomas.image" .Values.server.image }}
+{{- end }}
+{{- /* Image of a component that falls back to the server image: called with (dict "root" $ "image" <component image values>). */}}
+{{- define "lomas.serverBasedImage" -}}
+{{- $server := .root.Values.server.image }}
+{{- $image := .image }}
+{{- $digest := $image.digest }}
+{{- if not (or $digest $image.repository $image.tag) }}
+{{- $digest = $server.digest }}
+{{- end }}
+{{- include "lomas.image" (dict "repository" (default $server.repository $image.repository) "tag" (default $server.tag $image.tag) "digest" $digest) }}
+{{- end }}
+{{- define "lomas.serverBasedImagePullPolicy" -}}
+{{- default .root.Values.server.image.pullPolicy .image.pullPolicy }}
+{{- end }}
+{{- define "lomas.worker.image" -}}
+{{- include "lomas.serverBasedImage" (dict "root" . "image" .Values.worker.image) }}
+{{- end }}
+{{- define "lomas.worker.imagePullPolicy" -}}
+{{- include "lomas.serverBasedImagePullPolicy" (dict "root" . "image" .Values.worker.image) }}
+{{- end }}
+{{- define "lomas.dashboard.image" -}}
+{{- include "lomas.serverBasedImage" (dict "root" . "image" .Values.dashboard.image) }}
+{{- end }}
+{{- define "lomas.dashboard.imagePullPolicy" -}}
+{{- include "lomas.serverBasedImagePullPolicy" (dict "root" . "image" .Values.dashboard.image) }}
+{{- end }}
+
 {{/* PVC names */}}
 {{- define "lomas.server.dataPVCName" -}}
 {{- printf "%s-%s" (include "lomas.server.fullname" .) "data" }}

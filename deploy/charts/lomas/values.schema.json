@@ -139,6 +139,10 @@
                 "number"
               ]
             },
+            "digest": {
+              "type": "string",
+              "pattern": "^($|[a-z0-9]+:[a-f0-9]+)$"
+            },
             "pullPolicy": {
               "type": "string",
               "enum": [
@@ -573,6 +577,34 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "repository": {
+              "type": "string"
+            },
+            "tag": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "digest": {
+              "type": "string",
+              "pattern": "^($|[a-z0-9]+:[a-f0-9]+)$"
+            },
+            "pullPolicy": {
+              "type": "string",
+              "enum": [
+                "",
+                "Always",
+                "IfNotPresent",
+                "Never"
+              ]
+            }
+          }
+        },
         "replicaCount": {
           "type": "integer",
           "minimum": 0
@@ -735,9 +767,14 @@
                 "number"
               ]
             },
+            "digest": {
+              "type": "string",
+              "pattern": "^($|[a-z0-9]+:[a-f0-9]+)$"
+            },
             "pullPolicy": {
               "type": "string",
               "enum": [
+                "",
                 "Always",
                 "IfNotPresent",
                 "Never"

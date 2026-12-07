@@ -30,8 +30,8 @@ spec:
             {{- toYaml .Values.dashboard.securityContext | nindent 12 }}
         resources:
           {{- toYaml .Values.dashboard.resources | nindent 10 }}
-        image: "{{ .Values.dashboard.image.repository }}:{{ .Values.dashboard.image.tag }}"
-        imagePullPolicy: {{ .Values.dashboard.image.pullPolicy }}
+        image: {{ include "lomas.dashboard.image" . | quote }}
+        imagePullPolicy: {{ include "lomas.dashboard.imagePullPolicy" . }}
         ports:
           - name: http
             containerPort: {{ .Values.dashboard.serverConfig.port }}

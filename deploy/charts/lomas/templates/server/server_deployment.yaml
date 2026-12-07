@@ -42,7 +42,7 @@ spec:
         resources:
           {{- toYaml . | nindent 10 }}
         {{- end }}
-        image: "{{ .Values.server.image.repository }}:{{ .Values.server.image.tag }}"
+        image: {{ include "lomas.server.image" . | quote }}
         imagePullPolicy: {{ .Values.server.image.pullPolicy }}
         command: ["lomas", "start"]
         ports:

@@ -56,6 +56,8 @@ server:
   image:
     repository: dsccadminch/lomas-raw
     tag: latest
+    # Optional, e.g. "sha256:abc...": pins the image, the tag is then ignored.
+    digest: ""
     pullPolicy: Always
 
   config:
@@ -194,6 +196,13 @@ server:
 # Worker
 ##########################################################################
 worker:
+  # Each field falls back to the server image. The server digest is only used if
+  # neither repository nor tag is set here.
+  image:
+    repository: ""
+    tag: ""
+    digest: ""
+    pullPolicy: ""
   replicaCount: 1
   # Denies all ingress to the worker pods (nothing connects to the worker).
   networkPolicy:
@@ -214,6 +223,8 @@ worker:
 demoSetupJob:
   create: false
 
+  # Not derived from the server image: a Job cannot be updated in place, so a server
+  # image change would make helm upgrade fail while the job exists.
   image:
     repository: dsccadminch/lomas-raw
     tag: latest
@@ -237,10 +248,12 @@ demoSetupJob:
 dashboard:
   enabled: false
 
+  # Each field falls back to the server image (same rules as worker.image).
   image:
-    repository: dsccadminch/lomas-raw
-    tag: latest
-    pullPolicy: Always
+    repository: ""
+    tag: ""
+    digest: ""
+    pullPolicy: ""
 
   config:
     # Server address reachable by the dashboard's users.

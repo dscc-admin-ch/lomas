@@ -28,16 +28,16 @@ If release name contains chart name it will be used as a full name.
 {{- printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
 {{- end }}
 
-{{/*Selector labels*/}}
+{{/*Selector labels (without component)*/}}
 {{- define "lomas.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "lomas.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 
-{{/*Common labels*/}}
+{{/*Common labels (without component): for resources shared by several components.*/}}
 {{- define "lomas.labels" -}}
 helm.sh/chart: {{ include "lomas.chart" . }}
-{{ include "lomas.server.selectorLabels" . }}
+{{ include "lomas.selectorLabels" . }}
 {{- if .Chart.AppVersion }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 {{- end }}
@@ -45,8 +45,7 @@ app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end }}
 
 {{/*
-Create the name of the service account to use
-We keep this here for reference.
+Name of the service account used by the server and the worker.
 */}}
 {{- define "lomas.serviceAccountName" -}}
 {{- if .Values.server.serviceAccount.create }}

@@ -31,7 +31,7 @@ spec:
           {{- toYaml .Values.server.resources | nindent 10}}
         image: "{{ .Values.server.image.repository }}:{{ .Values.server.image.tag }}"
         command: ["lomas", "start"]
-        imagePullPolicy: {{ .Values.server.image.imagePullPolicy }}
+        imagePullPolicy: {{ .Values.server.image.pullPolicy }}
         ports:
           - name: user-http
             containerPort: {{ .Values.server.runtime_args.user_host_port }}

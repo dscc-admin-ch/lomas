@@ -30,7 +30,7 @@ spec:
         resources:
           {{- toYaml .Values.worker.resources | nindent 10 }}
         image: "{{ .Values.server.image.repository }}:{{ .Values.server.image.tag }}"
-        imagePullPolicy: {{ .Values.server.image.imagePullPolicy }}
+        imagePullPolicy: {{ .Values.server.image.pullPolicy }}
         command: ["lomas", "work"]
         volumeMounts:
           {{- if .Values.server.pvc.data.enabled }}

@@ -26,7 +26,8 @@ kind: PersistentVolumeClaim
 metadata:
   name: {{ include "lomas.server.dataPVCName" . }}
   labels:
-    {{- include "lomas.server.labels" . | nindent 4 }}
+    {{- /* data is shared by the server and the worker */}}
+    {{- include "lomas.labels" . | nindent 4 }}
   annotations:
     {{- if .Values.server.pvc.data.persistence.resourcePolicy }}
     "helm.sh/resource-policy": {{ .Values.server.pvc.data.persistence.resourcePolicy }}

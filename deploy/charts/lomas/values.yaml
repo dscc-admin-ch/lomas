@@ -16,8 +16,8 @@ fullnameOverride: "lomas"
 server:
   image:
     repository: dsccadminch/lomas-raw
-    imagePullPolicy: Always
     tag: latest
+    pullPolicy: Always
 
   initContainers:
     image:
@@ -151,8 +151,8 @@ demoSetupJob:
 
   image:
     repository: dsccadminch/lomas-raw
-    imagePullPolicy: Always
     tag: latest
+    pullPolicy: Always
 
   config:
     serverUrl: "https://lomas.example.com"
@@ -174,8 +174,8 @@ dashboard:
 
   image:
     repository: dsccadminch/lomas-raw
-    imagePullPolicy: Always
     tag: latest
+    pullPolicy: Always
 
   config:
     # Specified here in case server ingress not managed by this chart.

@@ -3,12 +3,16 @@ apiVersion: batch/v1
 kind: Job
 metadata:
   name: {{ include "lomas.demoSetupJob.fullname" . }}
+  labels:
+    {{- include "lomas.demoSetupJob.labels" . | nindent 4 }}
 spec:
   # backoffLimit: 1
   template:
     metadata:
       annotations:
         {{- toYaml .Values.demoSetupJob.podAnnotations | nindent 8 }}
+      labels:
+        {{- include "lomas.demoSetupJob.selectorLabels" . | nindent 8 }}
     spec:
       restartPolicy: Never
       securityContext:
@@ -44,7 +48,6 @@ spec:
             {{- end }}
             - name: LOMAS_ADMIN_USER_YAML
               value: {{ .Values.demoSetupJob.config.userYamlPath }}
-              value: "/data/collections/user_collection.yaml"
             - name: LOMAS_ADMIN_DATASET_YAML
               value: {{ .Values.demoSetupJob.config.datasetYamlPath }}
             - name: LOMAS_ADMIN_EXTERNAL_URL

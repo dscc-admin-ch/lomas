@@ -1,7 +1,5 @@
-{{- if .Values.dashboard.enabled -}}
-{{- if .Values.dashboard.route.enabled -}}
+{{- if and .Values.dashboard.enabled .Values.dashboard.route.enabled -}}
 {{- $fullName := include "lomas.dashboard.fullname" . -}}
-{{- $svcPort := .Values.dashboard.service.portName -}}
 apiVersion: route.openshift.io/v1
 kind: Route
 metadata:
@@ -16,11 +14,12 @@ spec:
   host: {{ .Values.dashboard.route.hostname | quote }}
   path: /
   port:
-    targetPort: {{ $svcPort }}
+    targetPort: {{ .Values.dashboard.service.portName }}
   to:
     kind: Service
     name: {{ $fullName }}
+  {{- with .Values.dashboard.route.tls }}
   tls:
-    {{- toYaml .Values.dashboard.route.tls | nindent 4 }}
-{{- end }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
 {{- end }}

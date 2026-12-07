@@ -19,16 +19,24 @@ spec:
         {{- include "lomas.server.selectorLabels" . | nindent 8 }}
     spec:
       serviceAccountName: {{ include "lomas.serviceAccountName" . }}
+      {{- with .Values.server.podSecurityContext }}
       securityContext:
-        {{- toYaml .Values.server.podSecurityContext | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
-        {{- toYaml .Values.global.imagePullSecrets | nindent 8}}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
       - name: {{ include "lomas.server.fullname" . }}
+        {{- with .Values.server.securityContext }}
         securityContext:
-            {{- toYaml .Values.server.securityContext | nindent 12 }}
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with .Values.server.resources }}
         resources:
-          {{- toYaml .Values.server.resources | nindent 10}}
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
         image: "{{ .Values.server.image.repository }}:{{ .Values.server.image.tag }}"
         command: ["lomas", "start"]
         imagePullPolicy: {{ .Values.server.image.pullPolicy }}

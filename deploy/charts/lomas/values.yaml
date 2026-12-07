@@ -113,6 +113,9 @@ server:
     annotations:
       nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     hostname: "lomas.example.com"
+    tls:
+      enabled: false
+      secretName: "" # if empty, the ingress controller's default certificate is used
   # Openshift route for Openshift clusters.
   route:
     enabled: true
@@ -139,6 +142,7 @@ worker:
   resources: {}
   podAnnotations: {}
   podSecurityContext: {}
+  securityContext: {}
   nodeSelector: {}
   tolerations: []
   affinity: {}
@@ -210,6 +214,9 @@ dashboard:
     annotations:
       nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     hostname: "lomas-dashboard.example.com"
+    tls:
+      enabled: false
+      secretName: ""
   # Openshift route for Openshift clusters.
   route:
     enabled: true
@@ -451,6 +458,9 @@ grafana:
     annotations:
       nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     hostname: "example.com"
+    tls:
+      enabled: false
+      secretName: ""
   # Openshift route for Openshift clusters.
   route:
     enabled: false

@@ -113,6 +113,28 @@ app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 {{- toYaml $result }}
 {{- end }}
 
+{{/*
+Checksum of the secrets created by this chart, used as a pod annotation so that
+pods restart when a secret changes. Secrets referenced with existingSecret are
+not covered: restart the pods yourself when you rotate them.
+Only the secrets' data is hashed, so that changing labels (e.g. the chart version)
+does not restart the pods.
+The server and the worker share this checksum, so the worker also restarts when a
+secret it does not use changes (bootstrap credential, S3 backup URI). Accepted:
+restarting the worker is cheap, and rotations are rare.
+*/}}
+{{- define "lomas.server.secretsChecksum" -}}
+{{- $secrets := include (print $.Template.BasePath "/server/secrets.yaml") . }}
+{{- $dbSecrets := include (print $.Template.BasePath "/server/private_db_credentials_secrets.yaml") . }}
+{{- $data := list }}
+{{- range regexSplit "(?m)^---\\s*$" (print $secrets "\n---\n" $dbSecrets) -1 }}
+{{- with (fromYaml .).data }}
+{{- $data = append $data . }}
+{{- end }}
+{{- end }}
+{{- toJson $data | sha256sum }}
+{{- end }}
+
 {{/* Environment shared by the server and the worker ----------------------------------------*/}}
 {{- define "lomas.commonEnv" -}}
 - name: LOMAS_SERVER_LOG_LEVEL

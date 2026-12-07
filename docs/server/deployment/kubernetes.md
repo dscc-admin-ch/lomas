@@ -54,7 +54,8 @@ helm install lomas-sever lomas/lomas-server -f values.yaml
 When deploying through the Helm chart, various secret values (e.g. credentials) are injected into Lomas containers at runtime.
 In Kubernetes, secret values are stored separately and managed through a dedicated resource: Secrets.
 Secret values are either provided to the Lomas chart directly via the values.yaml file (for testing purposes) or preferably via existing Kubernetes secrets.
-The secret format is sometimes enforced by the underlying charts Lomas depends on. Here is a list of all secret resources used/created by the Lomas chart.
+Pods are restarted automatically when a secret created by the chart changes; when you rotate an existing secret, restart the pods yourself.
+Here is a list of all secret resources used/created by the Lomas chart.
 
 - **Server bootstrap credential**
   - Existing secret: `server.config.bootstrap.existingSecret` and `server.config.bootstrap.existingSecretKey`.

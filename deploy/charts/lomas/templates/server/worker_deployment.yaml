@@ -11,10 +11,11 @@ spec:
   replicas: {{ .Values.worker.replicaCount }}
   template:
     metadata:
-      {{- with .Values.worker.podAnnotations }}
       annotations:
+        checksum/secrets: {{ include "lomas.server.secretsChecksum" . }}
+        {{- with .Values.worker.podAnnotations }}
         {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- end }}
       labels:
         {{- include "lomas.worker.selectorLabels" . | nindent 8 }}
     spec:

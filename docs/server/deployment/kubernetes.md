@@ -44,6 +44,10 @@ helm install lomas-sever lomas/lomas-server -f values.yaml
 
 5. The chart's post-installation notes will show the server and dashboard urls. You can continue to the [administration section](../administration/index.md) for how to administer your Lomas instance.
 
+## Production notes
+
+- **Single server replica:** the admin database is a SQLite file on a `ReadWriteOnce` volume, so the server runs one pod and is updated with the `Recreate` strategy (short downtime on upgrades). Scale the worker with `worker.replicaCount`.
+
 ## Kubernetes Secret Management
 
 When deploying through the Helm chart, various secret values (e.g. credentials) are injected into Lomas containers at runtime.

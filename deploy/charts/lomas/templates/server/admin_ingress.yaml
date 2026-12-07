@@ -1,0 +1,46 @@
+{{- with .Values.server.ingress.admin }}
+{{- if .enabled -}}
+{{- /*
+Optional ingress for the admin port: the admin API, and the worker API under /w.
+The network policy only lets the ingress controller in through
+server.networkPolicy.adminExtraFrom: fail early instead of answering 502.
+*/}}
+{{- if and $.Values.server.networkPolicy.enabled (not $.Values.server.networkPolicy.adminExtraFrom) }}
+{{- fail "server.ingress.admin.enabled needs server.networkPolicy.adminExtraFrom to allow the ingress controller pods, or server.networkPolicy.enabled=false." }}
+{{- end }}
+{{- $fullName := include "lomas.server.fullname" $ -}}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $fullName }}-admin
+  labels:
+    {{- include "lomas.server.labels" $ | nindent 4 }}
+  {{- with .annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with $.Values.server.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- if .tls.enabled }}
+  tls:
+    - hosts:
+        - {{ .hostname | quote }}
+      {{- with .tls.secretName }}
+      secretName: {{ . }}
+      {{- end }}
+  {{- end }}
+  rules:
+    - host: {{ required "server.ingress.admin.hostname must be set." .hostname | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: {{ $fullName }}
+                port:
+                  name: admin-http
+{{- end }}
+{{- end }}

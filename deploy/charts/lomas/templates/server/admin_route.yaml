@@ -1,0 +1,31 @@
+{{- with .Values.server.route.admin }}
+{{- if .enabled -}}
+{{- /*
+Optional OpenShift route for the admin port: the admin API, and the worker API under /w.
+The network policy lets the OpenShift router in when this route is enabled.
+*/}}
+{{- $fullName := include "lomas.server.fullname" $ -}}
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: {{ $fullName }}-admin
+  labels:
+    {{- include "lomas.server.labels" $ | nindent 4 }}
+  {{- with .annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  host: {{ required "server.route.admin.hostname must be set." .hostname | quote }}
+  path: /
+  port:
+    targetPort: admin-http
+  to:
+    kind: Service
+    name: {{ $fullName }}
+  {{- with .tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}
+{{- end }}

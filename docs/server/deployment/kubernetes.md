@@ -65,6 +65,8 @@ Dex is only included for testing purposes, do not use it in production!
 ## Production notes
 
 - **Single server replica:** the admin database is a SQLite file on a `ReadWriteOnce` volume, so the server runs one pod and is updated with the `Recreate` strategy (short downtime on upgrades). Scale the worker with `worker.replicaCount`.
+- **Network policy:** `server.networkPolicy` (enabled by default) leaves the user port open and restricts the admin port (admin API and worker API) to the worker, and to the dashboard and demo setup job when deployed by the chart. Allow additional sources, e.g. a dashboard in another namespace, with `server.networkPolicy.adminExtraFrom`. `worker.networkPolicy` (enabled by default) denies all ingress to the worker, which only makes outgoing connections.
+- **Exposing the admin port** (disabled by default): `server.ingress.admin` or `server.route.admin` creates an ingress or OpenShift route to the admin port, on its own hostname. It exposes the worker API too (under `/w`, protected by the worker API key): restrict access, e.g. by source IP with an annotation. With the network policy, the admin route lets the OpenShift router in; the admin ingress needs the ingress controller pods in `server.networkPolicy.adminExtraFrom` (see the example in `values.yaml`).
 - **Telemetry:** set `config.telemetry.enabled` and `config.telemetry.collectorEndpoint` to send traces, metrics and logs to your OpenTelemetry collector.
 - **Trusted CA bundle:** `global.configCABundle` mounts a CA bundle from a ConfigMap in the server, the worker and the dashboard.
 

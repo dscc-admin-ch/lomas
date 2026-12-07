@@ -126,6 +126,16 @@ server:
     tls:
       enabled: false
       secretName: "" # if empty, the ingress controller's default certificate is used
+    # Optional ingress for the admin port (admin API, and the worker API under /w),
+    # independent of server.ingress.enabled; uses server.ingress.className. With the
+    # network policy, allow the ingress controller pods in networkPolicy.adminExtraFrom.
+    admin:
+      enabled: false
+      annotations: {}
+      hostname: "lomas-admin.example.com"
+      tls:
+        enabled: false
+        secretName: ""
 
   # OpenShift route, instead of the ingress on OpenShift clusters.
   route:
@@ -135,6 +145,38 @@ server:
     tls:
       insecureEdgeTerminationPolicy: Redirect
       termination: edge
+    # Optional route for the admin port (admin API, and the worker API under /w),
+    # independent of server.route.enabled. The network policy lets the OpenShift
+    # router in when it is enabled.
+    admin:
+      enabled: false
+      annotations: {}
+      hostname: "lomas-admin.example.com"
+      tls:
+        insecureEdgeTerminationPolicy: Redirect
+        termination: edge
+
+  # Restricts the admin port to the worker (and the dashboard and demo setup job
+  # if deployed by this chart, and the OpenShift router if route.admin is enabled).
+  # The user port stays open.
+  networkPolicy:
+    enabled: true
+    # Additional sources allowed on the admin port (NetworkPolicyPeer list), e.g.
+    # a dashboard in another namespace:
+    # - namespaceSelector:
+    #     matchLabels:
+    #       kubernetes.io/metadata.name: lomas-admin
+    #   podSelector:
+    #     matchLabels:
+    #       app.kubernetes.io/name: dashboard
+    # or the ingress-nginx controller, for ingress.admin:
+    # - namespaceSelector:
+    #     matchLabels:
+    #       kubernetes.io/metadata.name: ingress-nginx
+    #   podSelector:
+    #     matchLabels:
+    #       app.kubernetes.io/name: ingress-nginx
+    adminExtraFrom: []
 
   # Service account used by the server and the worker.
   serviceAccount:
@@ -153,6 +195,9 @@ server:
 ##########################################################################
 worker:
   replicaCount: 1
+  # Denies all ingress to the worker pods (nothing connects to the worker).
+  networkPolicy:
+    enabled: true
   config:
     loopInitDelay: 0.5 # initial delay (s) for server polling
     loopMaxDelay: 5.0 # maximum delay (s) for server polling

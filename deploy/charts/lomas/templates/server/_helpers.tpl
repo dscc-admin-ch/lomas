@@ -21,7 +21,6 @@ app.kubernetes.io/component: {{ include "lomas.server.name" . }}
 app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 {{- end }}
 
-
 {{/*Labels*/}}
 {{- define "lomas.server.labels" -}}
 {{ include "lomas.labels" . }}
@@ -31,7 +30,6 @@ app.kubernetes.io/component: {{ include "lomas.server.name" . }}
 {{ include "lomas.labels" . }}
 app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
 {{- end }}
-
 
 {{/* PVC names */}}
 {{- define "lomas.server.dataPVCName" -}}
@@ -113,4 +111,39 @@ app.kubernetes.io/component: {{ include "lomas.worker.name" . }}
   {{- $result = append $result (tpl $name $) }}
 {{- end }}
 {{- toYaml $result }}
+{{- end }}
+
+{{/* Environment shared by the server and the worker ----------------------------------------*/}}
+{{- define "lomas.commonEnv" -}}
+- name: LOMAS_SERVER_LOG_LEVEL
+  value: {{ .Values.config.logLevel | quote }}
+- name: LOMAS_SERVER_LOMAS_LOG_LEVEL
+  value: {{ .Values.config.lomasLogLevel | quote }}
+- name: LOMAS_SERVER_WORKER_API_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "lomas.server.workerApiKeySecretName" . }}
+      key: {{ include "lomas.server.workerApiKeySecretKey" . }}
+- name: LOMAS_SERVER_OPENDP_FEATURES
+  value: {{ toJson .Values.config.opendpFeatures | quote }}
+{{- range $i, $credSecretName := (include "lomas.server.private-db-credentials-secrets" .) | fromYamlArray }}
+- name: LOMAS_SERVER_PRIVATE_DB_CREDENTIALS__{{ $i }}
+  valueFrom:
+    secretKeyRef:
+      name: {{ $credSecretName }}
+      key: private-db-credentials
+{{- end }}
+- name: LOMAS_SERVER_TELEMETRY__ENABLED
+  value: {{ .Values.config.telemetry.enabled | quote }}
+- name: LOMAS_SERVER_TELEMETRY__SERVICE_NAME
+  value: {{ .Values.config.telemetry.serviceName | quote }}
+- name: LOMAS_SERVER_TELEMETRY__SERVICE_ID
+  value: {{ .Values.config.telemetry.serviceId | quote }}
+- name: LOMAS_SERVER_TELEMETRY__COLLECTOR_ENDPOINT
+  value: {{ printf "http://%s:%v" (include "lomas.otel.fullname" .) .Values.otel.service.port | quote }}
+- name: LOMAS_SERVER_TELEMETRY__COLLECTOR_INSECURE
+  value: "true"
+{{- with include "lomas.caBundle.env" . }}
+{{ . }}
+{{- end }}
 {{- end }}

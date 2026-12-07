@@ -42,8 +42,8 @@ spec:
           {{- toYaml . | nindent 10 }}
         {{- end }}
         image: "{{ .Values.server.image.repository }}:{{ .Values.server.image.tag }}"
-        command: ["lomas", "start"]
         imagePullPolicy: {{ .Values.server.image.pullPolicy }}
+        command: ["lomas", "start"]
         ports:
           - name: user-http
             containerPort: {{ .Values.server.containerPorts.user }}
@@ -62,34 +62,22 @@ spec:
           - name: data
             mountPath: /data
           {{- end }}
-          {{- if .Values.global.configCABundle.enabled }}
-          - name: trusted-cabundle
-            mountPath: /etc/ssl/certs/{{ .Values.global.configCABundle.filename }}
-            subPath: {{ .Values.global.configCABundle.filename }}
-          {{- end }}
+          {{- with include "lomas.caBundle.volumeMount" . }}{{ . | nindent 10 }}{{ end }}
         env:
-          - name: LOMAS_SERVER_BOOTSTRAP
-            valueFrom:
-              secretKeyRef:
-                name: {{ include "lomas.server.bootstrapSecretName" . }}
-                key: {{ include "lomas.server.bootstrapSecretKey" . }}
+          {{- include "lomas.commonEnv" . | nindent 10 }}
           - name: LOMAS_SERVER_BIND_IP
             value: "0.0.0.0"
           - name: LOMAS_SERVER_USER_HOST_PORT
             value: {{ .Values.server.containerPorts.user | quote }}
           - name: LOMAS_SERVER_ADMIN_HOST_PORT
             value: {{ .Values.server.containerPorts.admin | quote }}
-          - name: LOMAS_SERVER_WORKER_API_KEY
+          - name: LOMAS_SERVER_BOOTSTRAP
             valueFrom:
               secretKeyRef:
-                name: {{ include "lomas.server.workerApiKeySecretName" . }}
-                key: {{ include "lomas.server.workerApiKeySecretKey" . }}
+                name: {{ include "lomas.server.bootstrapSecretName" . }}
+                key: {{ include "lomas.server.bootstrapSecretKey" . }}
           - name: LOMAS_SERVER_ROOT_PATH
             value: {{ .Values.server.config.rootPath | quote }}
-          - name: LOMAS_SERVER_LOG_LEVEL
-            value: {{ .Values.config.logLevel | quote }}
-          - name: LOMAS_SERVER_LOMAS_LOG_LEVEL
-            value: {{ .Values.config.lomasLogLevel | quote }}
           - name: LOMAS_SERVER_SUBMIT_LIMIT
             value: {{ .Values.server.config.submitLimit | quote }}
           - name: LOMAS_SERVER_TIME_ATTACK__METHOD
@@ -102,48 +90,25 @@ spec:
             value: {{ .Values.server.config.databaseJobExpiryDelay | quote }}
           - name: LOMAS_SERVER_CLEAN_ADMIN_DATABASE
             value: {{ .Values.server.config.cleanAdminDatabase | quote }}
-          {{- if not .Values.server.config.s3Backup.enabled }}
-          - name: LOMAS_SERVER_BACKUP__LOCAL_DIRECTORY
-            value: "/backup/"
-          {{- else }}
+          {{- if .Values.server.config.s3Backup.enabled }}
           - name: LOMAS_SERVER_BACKUP__URI
             valueFrom:
               secretKeyRef:
                 name: {{ include "lomas.server.s3BackupUriSecretName" . }}
                 key: {{ include "lomas.server.s3BackupUriSecretKey" . }}
+          {{- else }}
+          - name: LOMAS_SERVER_BACKUP__LOCAL_DIRECTORY
+            value: "/backup/"
           {{- end }}
           - name: LOMAS_SERVER_DATA_DIRECTORY
             value: "/data"
           - name: LOMAS_SERVER_AUTHENTICATOR__AUTHENTICATION_TYPE
             value: {{ .Values.server.config.authenticator.authenticationType | quote }}
+          {{- if eq .Values.server.config.authenticator.authenticationType "oidc" }}
           - name: LOMAS_SERVER_AUTHENTICATOR__OIDC_DISCOVERY_URL
             value: {{ .Values.server.config.authenticator.oidcDiscoveryUrl | quote }}
           - name: LOMAS_SERVER_AUTHENTICATOR__QUERY_USERINFO
             value: {{ .Values.server.config.authenticator.queryUserinfo | quote }}
-          {{- range $i, $credSecretName := (include "lomas.server.private-db-credentials-secrets" $) | fromYamlArray }}
-          - name: LOMAS_SERVER_PRIVATE_DB_CREDENTIALS__{{ $i }}
-            valueFrom:
-              secretKeyRef:
-                name: {{ $credSecretName }}
-                key: private-db-credentials
-          {{- end }}
-          - name: LOMAS_SERVER_TELEMETRY__ENABLED
-            value: {{ .Values.config.telemetry.enabled | quote }}
-          - name: LOMAS_SERVER_TELEMETRY__SERVICE_NAME
-            value: {{ .Values.config.telemetry.serviceName | quote }}
-          - name: LOMAS_SERVER_TELEMETRY__SERVICE_ID
-            value: {{ .Values.config.telemetry.serviceId | quote }}
-          - name: LOMAS_SERVER_TELEMETRY__COLLECTOR_ENDPOINT
-            value: "http://{{ include "lomas.otel.fullname" . }}:{{ .Values.otel.service.port }}"
-          - name: LOMAS_SERVER_TELEMETRY__COLLECTOR_INSECURE
-            value: "true"
-          - name: LOMAS_SERVER_OPENDP_FEATURES
-            value: '{{ toJson .Values.config.opendpFeatures }}'
-          {{- if .Values.global.configCABundle.enabled }}
-          - name: REQUESTS_CA_BUNDLE
-            value: "/etc/ssl/certs/{{ .Values.global.configCABundle.filename }}"
-          - name: SSL_CERT_FILE
-            value: "/etc/ssl/certs/{{ .Values.global.configCABundle.filename }}"
           {{- end }}
       volumes:
         - name: db
@@ -159,14 +124,7 @@ spec:
           persistentVolumeClaim:
             claimName: {{ include "lomas.server.backupPVCName" . }}
         {{- end }}
-        {{- if .Values.global.configCABundle.enabled }}
-        - name: trusted-cabundle
-          configMap:
-            name: {{ .Values.global.configCABundle.name }}
-            items:
-              - key: {{ .Values.global.configCABundle.key }}
-                path: {{ .Values.global.configCABundle.filename }}
-        {{- end }}
+        {{- with include "lomas.caBundle.volume" . }}{{ . | nindent 8 }}{{ end }}
       {{- with .Values.server.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

@@ -55,3 +55,34 @@ Name of the service account used by the server and the worker.
 {{- default "default" .Values.server.serviceAccount.name }}
 {{- end }}
 {{- end }}
+
+{{/*
+Trusted CA bundle (global.configCABundle): volume, volumeMount and env entries.
+*/}}
+{{- define "lomas.caBundle.volume" -}}
+{{- if .Values.global.configCABundle.enabled -}}
+- name: trusted-cabundle
+  configMap:
+    name: {{ .Values.global.configCABundle.name }}
+    items:
+      - key: {{ .Values.global.configCABundle.key }}
+        path: {{ .Values.global.configCABundle.filename }}
+{{- end }}
+{{- end }}
+
+{{- define "lomas.caBundle.volumeMount" -}}
+{{- if .Values.global.configCABundle.enabled -}}
+- name: trusted-cabundle
+  mountPath: /etc/ssl/certs/{{ .Values.global.configCABundle.filename }}
+  subPath: {{ .Values.global.configCABundle.filename }}
+{{- end }}
+{{- end }}
+
+{{- define "lomas.caBundle.env" -}}
+{{- if .Values.global.configCABundle.enabled -}}
+- name: REQUESTS_CA_BUNDLE
+  value: {{ printf "/etc/ssl/certs/%s" .Values.global.configCABundle.filename | quote }}
+- name: SSL_CERT_FILE
+  value: {{ printf "/etc/ssl/certs/%s" .Values.global.configCABundle.filename | quote }}
+{{- end }}
+{{- end }}

@@ -3,7 +3,7 @@
 global:
   imagePullSecrets: []
 
-  # Trusted CA bundle from a ConfigMap, mounted in the server and the dashboard.
+  # Trusted CA bundle from a ConfigMap, mounted in the server, the worker and the dashboard.
   configCABundle:
     enabled: false
     name: ""

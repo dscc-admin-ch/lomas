@@ -135,6 +135,29 @@ restarting the worker is cheap, and rotations are rare.
 {{- toJson $data | sha256sum }}
 {{- end }}
 
+{{/* Telemetry ----------------------------------------------------------------------------*/}}
+
+{{/*
+Collector endpoint: config.telemetry.collectorEndpoint if set,
+otherwise the collector deployed by this chart (otel.create).
+*/}}
+{{- define "lomas.telemetry.collectorEndpoint" -}}
+{{- if .Values.config.telemetry.collectorEndpoint }}
+{{- .Values.config.telemetry.collectorEndpoint }}
+{{- else if .Values.otel.create }}
+{{- printf "http://%s:%v" (include "lomas.otel.fullname" .) .Values.otel.service.port }}
+{{- end }}
+{{- end }}
+
+{{/* The bundled collector has no TLS, so insecure is forced when it is used. */}}
+{{- define "lomas.telemetry.collectorInsecure" -}}
+{{- if .Values.config.telemetry.collectorEndpoint }}
+{{- .Values.config.telemetry.collectorInsecure }}
+{{- else }}
+{{- true }}
+{{- end }}
+{{- end }}
+
 {{/* Environment shared by the server and the worker ----------------------------------------*/}}
 {{- define "lomas.commonEnv" -}}
 - name: LOMAS_SERVER_LOG_LEVEL
@@ -155,16 +178,22 @@ restarting the worker is cheap, and rotations are rare.
       name: {{ $credSecretName }}
       key: private-db-credentials
 {{- end }}
+{{- with .Values.config.telemetry }}
 - name: LOMAS_SERVER_TELEMETRY__ENABLED
-  value: {{ .Values.config.telemetry.enabled | quote }}
+  value: {{ .enabled | quote }}
+{{- if .enabled }}
 - name: LOMAS_SERVER_TELEMETRY__SERVICE_NAME
-  value: {{ .Values.config.telemetry.serviceName | quote }}
+  value: {{ .serviceName | quote }}
 - name: LOMAS_SERVER_TELEMETRY__SERVICE_ID
-  value: {{ .Values.config.telemetry.serviceId | quote }}
+  value: {{ .serviceId | quote }}
 - name: LOMAS_SERVER_TELEMETRY__COLLECTOR_ENDPOINT
-  value: {{ printf "http://%s:%v" (include "lomas.otel.fullname" .) .Values.otel.service.port | quote }}
+  value: {{ required "config.telemetry.enabled requires config.telemetry.collectorEndpoint or otel.create." (include "lomas.telemetry.collectorEndpoint" $) | quote }}
 - name: LOMAS_SERVER_TELEMETRY__COLLECTOR_INSECURE
-  value: "true"
+  value: {{ include "lomas.telemetry.collectorInsecure" $ | quote }}
+- name: LOMAS_SERVER_TELEMETRY__COLLECTOR_LOG_CORRELATION
+  value: {{ .collectorLogCorrelation | quote }}
+{{- end }}
+{{- end }}
 {{- with include "lomas.caBundle.env" . }}
 {{ . }}
 {{- end }}

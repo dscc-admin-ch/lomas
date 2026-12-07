@@ -40,6 +40,11 @@ config:
     enabled: false
     serviceName: lomas_server_app
     serviceId: default-host
+    # OTLP collector. If empty, the collector deployed by this chart is used (requires otel.create).
+    collectorEndpoint: ""
+    # Only used with collectorEndpoint (the bundled collector is always reached without TLS).
+    collectorInsecure: false
+    collectorLogCorrelation: false
 
 # Server
 ##########################################################################

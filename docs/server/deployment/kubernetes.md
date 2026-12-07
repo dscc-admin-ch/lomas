@@ -47,6 +47,7 @@ helm install lomas-sever lomas/lomas-server -f values.yaml
 ## Production notes
 
 - **Single server replica:** the admin database is a SQLite file on a `ReadWriteOnce` volume, so the server runs one pod and is updated with the `Recreate` strategy (short downtime on upgrades). Scale the worker with `worker.replicaCount`.
+- **Telemetry:** set `config.telemetry.enabled` and `config.telemetry.collectorEndpoint` to send traces, metrics and logs to your OpenTelemetry collector.
 - **Trusted CA bundle:** `global.configCABundle` mounts a CA bundle from a ConfigMap in the server, the worker and the dashboard.
 
 ## Kubernetes Secret Management

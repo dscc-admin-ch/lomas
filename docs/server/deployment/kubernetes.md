@@ -50,6 +50,8 @@ helm install lomas lomas/lomas-server -f values.yaml
 
 5. The chart's post-installation notes will show the server url. You can continue to the [administration section](../administration/index.md) for how to administer your Lomas instance.
 
+The chart ships a `values.schema.json`: unknown or misspelled keys in your values file are rejected at install time.
+
 ## Demo deployment
 
 `deploy/charts/lomas/values-demo.yaml` enables all components on top of the defaults: Dex as identity provider, the administration dashboard, the demo setup job and the observability stack (OpenTelemetry collector, Prometheus, Loki, Tempo, Grafana). Replace the `example.com` hostnames, then:

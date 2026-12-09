@@ -84,6 +84,13 @@ class PrivateDatabaseType(StrEnum):
     S3 = "S3_DB"
 
 
+class DatasetFileType(StrEnum):
+    """File format of a dataset, identified by its file suffix."""
+
+    CSV = ".csv"
+    PARQUET = ".parquet"
+
+
 class AuthenticationType(StrEnum):
     """Type of Authenticator to identify users."""
 

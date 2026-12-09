@@ -8,7 +8,7 @@ from returns.pipeline import flow
 from returns.pointfree import alt, bind, cond, map_
 from returns.result import Failure, Result, ResultE, Success, safe
 
-from lomas_core.models.collections import DatasetOfUser, User
+from lomas_core.models.collections import User
 from lomas_server.utils.query import query_lomas
 
 
@@ -77,7 +77,7 @@ def get_users() -> ResultE[list[User]]:
 def get_user_df() -> ResultE[pd.DataFrame]:
     """Get all users into a displayable pandas dataframe."""
     # Specifying columns ever when users is [] allow subsequent .Name to be safe (and return [])
-    columns = ["Name", "Email", "datasets", "dsofuser"]
+    columns = ["Name", "Email", "Uid", "datasets", "dsofuser"]
     return get_users().map(
         lambda users: pd.DataFrame(
             columns=columns,
@@ -85,6 +85,7 @@ def get_user_df() -> ResultE[pd.DataFrame]:
                 [
                     u.id.name,
                     u.id.email,
+                    str(u.id.uid),
                     list(u.datasets.keys()),
                     pd.DataFrame([ds.model_dump(mode="python") for ds in u.datasets.values()]),
                 ]
@@ -103,9 +104,9 @@ def list_users() -> list[str]:
     return get_user_df().map(lambda udf: udf.Name.tolist()).value_or([])
 
 
-def find_user(username: str) -> Callable[[list[User]], list[DatasetOfUser]]:
+def find_user(username: str) -> Callable[[list[User]], User]:
     @safe
-    def find_user_inner(users: list[User]) -> list[DatasetOfUser]:
-        return next(list(u.datasets.values()) for u in users if u.id.name == username)
+    def find_user_inner(users: list[User]) -> User:
+        return next(u for u in users if u.id.name == username)
 
     return find_user_inner

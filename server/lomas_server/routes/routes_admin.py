@@ -1,4 +1,5 @@
 from typing import Annotated
+from uuid import UUID
 
 import httpx
 from csvw_eo.metadata_structure import TableMetadata
@@ -123,10 +124,16 @@ def list_datasets(
 
 @router.get("/users")
 def list_users(
-    request: Request, _: Annotated[UserId, Security(get_user_id_from_authenticator, scopes=[Scopes.ADMIN])]
+    request: Request,
+    _: Annotated[UserId, Security(get_user_id_from_authenticator, scopes=[Scopes.ADMIN])],
+    name: str | None = None,
 ) -> list[User]:
+    """Lists all users, or only the user with the given name (to find its uid)."""
     db: LocalAdminDatabase = request.app.state.admin_database
-    return db.users()
+    if name is None:
+        return db.users()
+    user = db.get_user_by_name(name)
+    return [] if user is None else [user]
 
 
 @router.post("/users")
@@ -134,11 +141,14 @@ def put_user(
     request: Request,
     _: Annotated[UserId, Security(get_user_id_from_authenticator, scopes=[Scopes.ADMIN])],
     new_user: User,
-) -> None:
+) -> User:
     """Adds a new user with an associated budget for a given dataset.
 
     Args:
-        new_user (User): User to add
+        new_user (User): User to add. Its uid is generated if not given.
+
+    Returns:
+        User: The added user, with its uid.
     """
     db: LocalAdminDatabase = request.app.state.admin_database
     try:
@@ -155,7 +165,7 @@ def add_users_yaml(
     clean: Annotated[bool, Form()],
     overwrite: Annotated[bool, Form()],
     # data: Annotated[FormData, Form()] | None = None
-) -> None:
+) -> list[User]:
     """Add all users from a yaml file.
 
     Args:
@@ -163,6 +173,9 @@ def add_users_yaml(
         clean (bool): boolean flag
             True if drop current user collection
             False if keep current user collection
+
+    Returns:
+        list[User]: The users added, with their uid.
     """
     db: LocalAdminDatabase = request.app.state.admin_database
     try:
@@ -171,23 +184,23 @@ def add_users_yaml(
         raise InvalidQueryException(str(e)) from e
 
 
-@router.delete("/users/{username}")
+@router.delete("/users/{user_uid}")
 def delete_user(
     request: Request,
     _: Annotated[UserId, Security(get_user_id_from_authenticator, scopes=[Scopes.ADMIN])],
-    username: str,
+    user_uid: UUID,
 ) -> None:
     """Deletes the lomas user.
 
     Args:
-        username (str): The name of the user to be deleted.
+        user_uid (UUID): The uid of the user to be deleted.
     """
     db: LocalAdminDatabase = request.app.state.admin_database
 
-    if not db.does_user_exist(username):
-        raise UserNotFoundException(username)
+    if not db.does_user_exist(user_uid):
+        raise UserNotFoundException(str(user_uid))
 
-    return db.del_user(username)
+    return db.del_user(user_uid)
 
 
 @router.delete("/collections/{collection_name}")
@@ -243,65 +256,65 @@ def delete_dataset(
     return db.del_dataset(dataset_name)
 
 
-@router.patch("/users/{username}/dataset")
+@router.patch("/users/{user_uid}/dataset")
 def add_dataset_to_user(
     request: Request,
     _: Annotated[UserId, Security(get_user_id_from_authenticator, scopes=[Scopes.ADMIN])],
-    username: str,
+    user_uid: UUID,
     body: LomasRequestModel,
 ) -> None:
     db: LocalAdminDatabase = request.app.state.admin_database
 
-    if not db.does_user_exist(username):
-        raise UserNotFoundException(username)
+    if not db.does_user_exist(user_uid):
+        raise UserNotFoundException(str(user_uid))
 
-    return db.add_dataset_to_user(username, body.dataset_name, Budget.zero())
+    return db.add_dataset_to_user(user_uid, body.dataset_name, Budget.zero())
 
 
-@router.patch("/users/{username}/dataset/del")
+@router.patch("/users/{user_uid}/dataset/del")
 def del_dataset_to_user(
     request: Request,
     _: Annotated[UserId, Security(get_user_id_from_authenticator, scopes=[Scopes.ADMIN])],
-    username: str,
+    user_uid: UUID,
     body: LomasRequestModel,
 ) -> None:
     db: LocalAdminDatabase = request.app.state.admin_database
 
-    if not db.does_user_exist(username):
-        raise UserNotFoundException(username)
+    if not db.does_user_exist(user_uid):
+        raise UserNotFoundException(str(user_uid))
 
-    return db.del_dataset_to_user(username, body.dataset_name)
+    return db.del_dataset_to_user(user_uid, body.dataset_name)
 
 
-@router.patch("/users/{username}/dataset/budget")
+@router.patch("/users/{user_uid}/dataset/budget")
 def set_budget(
     request: Request,
     _: Annotated[UserId, Security(get_user_id_from_authenticator, scopes=[Scopes.ADMIN])],
-    username: str,
+    user_uid: UUID,
     body: LomasBudgetRequest,
 ) -> None:
     db: LocalAdminDatabase = request.app.state.admin_database
 
-    if not db.does_user_exist(username):
-        raise UserNotFoundException(username)
+    if not db.does_user_exist(user_uid):
+        raise UserNotFoundException(str(user_uid))
 
     db.set_budget(
-        username, body.dataset_name, BudgetDBKey.INITIAL, Budget(epsilon=body.epsilon, delta=body.delta)
+        user_uid, body.dataset_name, BudgetDBKey.INITIAL, Budget(epsilon=body.epsilon, delta=body.delta)
     )
 
 
-@router.get("/users/{username}/archive")
+@router.get("/users/{user_uid}/archive")
 def get_archives_user(
     request: Request,
     _: Annotated[UserId, Security(get_user_id_from_authenticator, scopes=[Scopes.ADMIN])],
-    username: str,
+    user_uid: UUID,
 ) -> list[Job]:
     db: LocalAdminDatabase = request.app.state.admin_database
 
-    if not db.does_user_exist(username):
-        raise UserNotFoundException(username)
+    if not db.does_user_exist(user_uid):
+        raise UserNotFoundException(str(user_uid))
 
-    return db.get_user_queries(username)
+    return db.get_user_queries(user_uid)
 
 
 @router.get("/dataset/{dataset_name}")

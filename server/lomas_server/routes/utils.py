@@ -3,12 +3,13 @@ import time
 from functools import wraps
 from pathlib import Path
 from typing import Annotated
+from uuid import UUID
 
 from aio_pika.patterns.rpc import Proxy
 from fastapi import Depends, Request
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer, SecurityScopes
 
-from lomas_core.constants import DPLibraries
+from lomas_core.constants import BOOTSTRAP_USER_UID, WORKER_USER_UID, DPLibraries
 from lomas_core.exceptions import (
     InternalServerException,
     InvalidQueryException,
@@ -82,8 +83,14 @@ def get_user_id_from_api_key(
         raise UnauthorizedAccessException("Invalid worker API key.")
 
     # Allow worker to impersonate Users Id for db queries
-    name = request.headers.get(LomasHeaders.FORUSER, LomasHeaders.WORKERUSER)
-    return UserId(name=name, email="api@noreply.com")
+    for_user = request.headers.get(LomasHeaders.FORUSER)
+    if for_user is None:
+        return UserId(uid=WORKER_USER_UID, name=LomasHeaders.WORKERUSER, email="api@noreply.com")
+    try:
+        for_user_uid = UUID(for_user)
+    except ValueError as e:
+        raise InvalidQueryException(f"Header {LomasHeaders.FORUSER} must be a user uid.") from e
+    return UserId(uid=for_user_uid, name=for_user, email="api@noreply.com")
 
 
 def get_user_id_from_authenticator(
@@ -109,14 +116,17 @@ def get_user_id_from_authenticator(
         match auth_creds:
             case HTTPAuthorizationCredentials(scheme="Bearer") if auth_creds.credentials == bootstrap_cred:
                 logger.warning("Bootstrap User Bypass")
-                user_id = UserId(name="bootstrap", email="boot@strap.com")
+                user_id = UserId(uid=BOOTSTRAP_USER_UID, name="bootstrap", email="boot@strap.com")
                 request.state.user_name = user_id.name
                 return user_id
             case _:
                 pass
 
-    user_id = request.app.state.authenticator.get_user_id(auth_creds.credentials)
+    user_id = request.app.state.authenticator.get_user_id(
+        auth_creds.credentials, request.app.state.admin_database
+    )
     request.state.user_name = user_id.name
+    request.state.user_uid = str(user_id.uid)
     # This raises an exception if authz fails
     authorize_user(user_id, request.app.state.admin_database, security_scopes)
 
@@ -168,7 +178,7 @@ def handle_query_to_job(
     Args:
         request (Request): Raw request object
         query (DummyQueryModel|QueryModel|LomasRequestModel): A Request or Query to be scheduled
-        user_name (str): The user name
+        user (UserId): The user
         dp_library (DPLibraries): Name of the DP library to use for the request
 
     Raises:
@@ -187,7 +197,7 @@ def handle_query_to_job(
 
     ensure_dataset_access(user, dataset_name, admin_database)
 
-    new_task = Job(requested_by=user.name, dataset_name=dataset_name, query=query)
+    new_task = Job(requested_by=user.name, requested_by_uid=user.uid, dataset_name=dataset_name, query=query)
 
     admin_database.put_job(new_task)
 
@@ -220,7 +230,7 @@ def set_query_result(admin_database: LocalAdminDatabase, job_update: Job) -> Non
                 # If job fails, goes directly to finally
 
                 # Validate budget
-                user = admin_database.get_user(job.requested_by, conn)
+                user = admin_database.get_user(job.requested_by_uid, conn)
 
                 dataset_of_user = user.datasets[job.dataset_name]
                 remaining_budget = dataset_of_user.initial_budget - dataset_of_user.total_spent_budget

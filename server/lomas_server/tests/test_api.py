@@ -3,6 +3,7 @@ import re
 import socket
 from datetime import timedelta
 from pathlib import Path
+from uuid import uuid4
 
 import anyio
 import numpy as np
@@ -387,7 +388,7 @@ class TestRootAPIEndpoint(TestSetupRootAPIEndpoint):
 
     def test_job_timeout(self) -> None:
         app = get_user_app(self.config)
-        fake_job = Job(requested_by="pytest", dataset_name="test", query=None)
+        fake_job = Job(requested_by="pytest", requested_by_uid=uuid4(), dataset_name="test", query=None)
         expiry_delay = timedelta(seconds=2)
 
         with TestClient(app, headers=self.headers) as client:

@@ -66,12 +66,12 @@ def admin_database_proxy(
 ) -> Any:
     """Meant to be used as partial function to implement AdminDatabase methods necessary for handling queries (cost, dummy and real queries)."""
     match (method_name, kwargs):
-        case ("get_remaining_budget", {"user_name": user_name, "dataset_name": dataset_name}):
+        case ("get_remaining_budget", {"user_uid": user_uid, "dataset_name": dataset_name}):
             res = query_lomas(
                 "/w/get_remaining_budget",
                 client.post,
                 host=config.admin_api,
-                headers={LomasHeaders.APIKEY: config.worker_api_key, LomasHeaders.FORUSER: user_name},
+                headers={LomasHeaders.APIKEY: config.worker_api_key, LomasHeaders.FORUSER: str(user_uid)},
                 json={"dataset_name": dataset_name},
             ).map(Budget.model_validate)
 
@@ -139,7 +139,7 @@ def handle_query(config: WorkerConfig, admin_database: Proxy, job: Job) -> Job:
                     delta=budget_cost.delta,
                 )
             case QueryModel():
-                query_response = dp_querier.handle_query(query_model, user_name)
+                query_response = dp_querier.handle_query(query_model, job.requested_by_uid, user_name)
 
         elapsed = time.time() - start_sec
         logger.debug(f"Done ({elapsed:.2f})")

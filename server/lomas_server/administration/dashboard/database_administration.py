@@ -140,6 +140,7 @@ budget_editor = flow(
 
 def update_budget(row: ResultE[pd.DataFrame], edited_row: pd.DataFrame) -> None:
     user_select = row.Name
+    user_uid = row.Uid
 
     initial_dsofuser = row.dsofuser.copy()
     initial_dsofuser.initial_budget = initial_dsofuser.initial_budget.apply(Budget.model_validate)
@@ -156,7 +157,7 @@ def update_budget(row: ResultE[pd.DataFrame], edited_row: pd.DataFrame) -> None:
                 delta=new_val.initial_budget.delta,
             )
             query_lomas_auth(
-                f"/users/{user_select}/dataset/budget",
+                f"/users/{user_uid}/dataset/budget",
                 httpx2.patch,
                 json=budgetReq.model_dump(),
             )
@@ -185,7 +186,7 @@ def ds_multi_select(row: ResultE[pd.DataFrame], datasets_list: list[str]) -> Non
     if submit:
         for selected in ds_multi_select_pill:
             query_lomas_auth(
-                f"/users/{user_select}/dataset",
+                f"/users/{row.Uid}/dataset",
                 httpx2.patch,
                 json=LomasRequestModel(dataset_name=selected).model_dump(),
             )
@@ -201,9 +202,8 @@ ds_user_editor = get_datasets().apply(update_user_ds_from_row)
 
 
 def prev_query_btn(row: ResultE[pd.DataFrame]) -> ResultE[httpx2.Response]:
-    user_select = row.Name
     if st.button("Previous queries"):
-        return query_lomas_auth(f"/users/{user_select}/archive", httpx2.get)
+        return query_lomas_auth(f"/users/{row.Uid}/archive", httpx2.get)
     return Failure(None)
 
 
@@ -215,7 +215,9 @@ flow(
 
 
 def add_lomas_user(new_user: User) -> ResultE:
-    add_lomas_user_res: ResultE = query_lomas_auth("/users", httpx2.post, json=new_user.model_dump())
+    add_lomas_user_res: ResultE = query_lomas_auth(
+        "/users", httpx2.post, json=new_user.model_dump(mode="json")
+    )
 
     add_dex_user_res: ResultE = call_if_dex(  # We keep the Maybe so that we only add dex user if DexConfig
         partial(
@@ -428,17 +430,18 @@ with col1:
     )
 
 with col2:
+    user_d: ResultE[User] = user_select_d.bind(lambda username: get_users().bind(find_user(username)))
     ds_select_d: ResultE[str] = (
-        user_select_d.bind(lambda username: get_users().bind(find_user(username)))
-        .alt(st.warning)
-        .map(lambda user_ds_list: [ds.dataset_name for ds in user_ds_list])
+        user_d.alt(st.warning)
+        .map(lambda user: [ds.dataset_name for ds in user.datasets.values()])
         .map(lambda user_ds_list: st.selectbox("Dataset", user_ds_list, key="ds_select_d"))
         .map(Maybe.from_optional)
         .bind(maybe_to_result)
     )
 
 
-def delete_username_menu(username: str) -> None:
+def delete_username_menu(user: User) -> None:
+    username = user.id.name
     st.subheader("**Delete User**")
     with st.form("Delete User"):
         submit = st.form_submit_button(f"delete {username}", type="primary")
@@ -446,7 +449,7 @@ def delete_username_menu(username: str) -> None:
     if submit:
 
         def delete_lomas_user() -> ResultE:
-            delete_lomas_user_res: ResultE = query_lomas_auth(f"/users/{username}", httpx2.delete)
+            delete_lomas_user_res: ResultE = query_lomas_auth(f"/users/{user.id.uid}", httpx2.delete)
             delete_dex_user_res: ResultE = call_if_dex(
                 partial(
                     del_dex_user,
@@ -462,10 +465,11 @@ def delete_username_menu(username: str) -> None:
         )
 
 
-user_select_d.map(delete_username_menu)
+user_d.map(delete_username_menu)
 
 
-def delete_dataset_menu(username: str, ds_name: str) -> None:
+def delete_dataset_menu(user: User, ds_name: str) -> None:
+    username = user.id.name
     cols = st.columns(2)
     with cols[0]:
         st.subheader("**Remove dataset from user**")
@@ -476,7 +480,7 @@ def delete_dataset_menu(username: str, ds_name: str) -> None:
             confirm_delete(
                 f"Remove dataset **{ds_name}** from user **{username}**?",
                 lambda: query_lomas_auth(
-                    f"/users/{username}/dataset/del",
+                    f"/users/{user.id.uid}/dataset/del",
                     httpx2.patch,
                     json=LomasRequestModel(dataset_name=ds_name).model_dump(),
                 ),
@@ -484,7 +488,7 @@ def delete_dataset_menu(username: str, ds_name: str) -> None:
             )
 
 
-user_select_d.map(lambda username: ds_select_d.map(lambda ds_name: delete_dataset_menu(username, ds_name)))
+user_d.map(lambda user: ds_select_d.map(lambda ds_name: delete_dataset_menu(user, ds_name)))
 
 
 def confirm_delete_dataset(ds_name: str) -> None:

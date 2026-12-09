@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from uuid import UUID
 
 from aio_pika.patterns.rpc import Proxy
 
@@ -73,6 +74,7 @@ class DPQuerier[
     def handle_query(
         self,
         query_json: QueryModel,
+        user_uid: UUID,
         user_name: str,
     ) -> QueryResponse:
         """
@@ -80,7 +82,8 @@ class DPQuerier[
 
         Args:
             query_json (QueryModel): The input object of the query.
-            user_name (str, optional): User name.
+            user_uid (UUID): Uid of the user, for the budget.
+            user_name (str): User name, shown in the response.
 
         Raises:
             UnauthorizedAccessException: A query is already ongoing for this user,\
@@ -102,7 +105,7 @@ class DPQuerier[
         # Note: This is only to create an early failure if budget is not enough to start with.
         #       Budget check and update is done at the server in a single transaction once job is returned.
         rem_budget = self.admin_database.get_remaining_budget(
-            user_name=user_name, dataset_name=query_json.dataset_name
+            user_uid=user_uid, dataset_name=query_json.dataset_name
         )
 
         if not (query_cost <= rem_budget):

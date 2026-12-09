@@ -82,6 +82,8 @@ class LoggingAndTracingMiddleware(BaseHTTPMiddleware):
                         f" for user '{user_name}' completed.",
                     )
                     span.set_attribute("user_name", request.state.user_name)
+                if hasattr(request.state, "user_uid"):
+                    span.set_attribute("user_uid", request.state.user_uid)
 
                 logger.log(
                     TRACE_LOG_LEVEL,

@@ -56,6 +56,13 @@ def client() -> TestClient:
         yield client
 
 
+def get_uid(client: TestClient, user_name: str) -> str:
+    """Finds the uid of a user by name, as an admin script would."""
+    users = query_lomas("/users", client.get, params={"name": user_name})
+    assert users.map(len) == Success(1), f"{user_name} not found in /users"
+    return users.unwrap()[0]["id"]["uid"]
+
+
 def test_about_page(dashbord_dir: Path) -> None:
     """Test display about.py page."""
     at = AppTest.from_file(f"{dashbord_dir}/about.py").run()
@@ -92,10 +99,11 @@ def test_admin_page(dashbord_dir: Path, client: TestClient, demo_setup) -> None:
     assert users.map(
         lambda user_list: len([u for u in user_list if u["id"]["name"] == user_name])
     ) == Success(1), f"{user_name} not found in /users"
+    user_uid = get_uid(client, user_name)
 
     budgetReq = LomasBudgetRequest(dataset_name="PUMS", epsilon=0.3, delta=0.005)
     assert is_successful(
-        query_lomas(f"/users/{user_name}/dataset/budget", client.patch, json=budgetReq.model_dump())
+        query_lomas(f"/users/{user_uid}/dataset/budget", client.patch, json=budgetReq.model_dump())
     )
 
     assert query_lomas("/dataset/PUMS/metadata", client.get).map(
@@ -107,13 +115,18 @@ def test_add_rm_user(client: TestClient, demo_setup) -> None:
     username = "newUser"
 
     new_user = User(id=UserId(name=username, email="new@user.com"), may_query=True, datasets={})
-    assert is_successful(query_lomas("/users", client.post, json=new_user.model_dump()))
-    assert query_lomas(f"/users/{username}/archive", client.get) == Success([])
-    assert is_successful(query_lomas(f"/users/{username}", client.delete))
+    added = query_lomas("/users", client.post, json=new_user.model_dump(mode="json"))
+    assert added.map(lambda u: u["id"]["uid"]) == Success(str(new_user.id.uid))
+    assert get_uid(client, username) == str(new_user.id.uid)
+
+    assert query_lomas(f"/users/{new_user.id.uid}/archive", client.get) == Success([])
+    assert is_successful(query_lomas(f"/users/{new_user.id.uid}", client.delete))
+    assert query_lomas("/users", client.get, params={"name": username}) == Success([])
 
 
 def test_add_rm_dataset(client: TestClient, demo_setup) -> None:
     user_name = "Dr.Antartica"
+    user_uid = get_uid(client, user_name)
     ds_name = "test_dataset"
 
     post_dataset = query_lomas(
@@ -136,7 +149,7 @@ def test_add_rm_dataset(client: TestClient, demo_setup) -> None:
 
     assert is_successful(
         query_lomas(
-            f"/users/{user_name}/dataset",
+            f"/users/{user_uid}/dataset",
             client.patch,
             json=LomasRequestModel(dataset_name=ds_name).model_dump(),
         )
@@ -152,7 +165,7 @@ def test_add_rm_dataset(client: TestClient, demo_setup) -> None:
 
     assert is_successful(
         query_lomas(
-            f"/users/{user_name}/dataset/del",
+            f"/users/{user_uid}/dataset/del",
             client.patch,
             json=LomasRequestModel(dataset_name=ds_name).model_dump(),
         )

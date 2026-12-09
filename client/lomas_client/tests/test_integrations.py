@@ -493,10 +493,12 @@ def test_backup():
                     # Check that the client query is saved in backup
                     if tables == {"archives"}:
                         row = conn.execute(
-                            "SELECT uid, user_name, dataset_name, status FROM archives;"
+                            "SELECT uid, user_uid, dataset_name, status FROM archives;"
                         ).fetchone()
 
-                        assert row[1] == user_name
+                        jack = config.database.get_user_by_name(user_name)
+                        assert jack is not None
+                        assert row[1] == str(jack.id.uid)
                         assert row[2] == "TITANIC"
                         assert row[3] == "complete"
 

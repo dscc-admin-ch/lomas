@@ -1,5 +1,6 @@
 from pathlib import Path
 from typing import Annotated, Literal
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field, HttpUrl
 
@@ -25,7 +26,10 @@ class DatasetOfUser(BaseModel):
 class UserId(BaseModel):
     """BaseModel for user identification."""
 
+    uid: UUID = Field(default_factory=uuid4)
+    """Internal, immutable user id. Generated when not given (e.g. in user collection files)."""
     name: str
+    """Unique user name, can be changed."""
     email: str
     client_secret: Annotated[
         str | None,

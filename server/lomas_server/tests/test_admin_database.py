@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from lomas_core.models.collections import User, UserId
+from lomas_core.models.responses import Job
 from lomas_server.admin_database.local_database import LocalAdminDatabase
 
 
@@ -33,7 +34,7 @@ def test_load_users_duplicate_email(db: LocalAdminDatabase) -> None:
     with pytest.raises(KeyError, match=email_taken("same@example.com")):
         db.load_users_collection(users, overwrite=False)
 
-    assert not db.does_user_exist("bob")
+    assert db.get_user_by_name("bob") is None
 
 
 def test_load_users_overwrite_keeps_other_users(db: LocalAdminDatabase) -> None:
@@ -48,12 +49,51 @@ def test_load_users_overwrite_keeps_other_users(db: LocalAdminDatabase) -> None:
 
     # Overwriting alice with a new email works.
     db.load_users_collection([make_user("alice", "alice2@example.com")], overwrite=True)
-    assert db.get_user("alice").id.email == "alice2@example.com"
+    alice = db.get_user_by_name("alice")
+    assert alice is not None
+    assert alice.id.email == "alice2@example.com"
 
 
 def test_replace_user_duplicate_email(db: LocalAdminDatabase) -> None:
     db.put_user(make_user("alice", "alice@example.com"))
-    db.put_user(make_user("bob", "bob@example.com"))
+    bob = db.put_user(make_user("bob", "bob@example.com"))
 
-    with pytest.raises(KeyError, match=re.escape("Another user has email alice@example.com")):
-        db.replace_user(make_user("bob", "alice@example.com"))
+    bob.id.email = "alice@example.com"
+    with pytest.raises(KeyError, match=re.escape("or email alice@example.com.")):
+        db.replace_user(bob)
+
+
+def test_users_are_keyed_by_uid(db: LocalAdminDatabase) -> None:
+    alice = db.put_user(make_user("alice", "alice@example.com"))
+
+    assert db.does_user_exist(alice.id.uid)
+    assert db.get_user(alice.id.uid) == alice
+    assert db.get_user_by_name("alice") == alice
+    assert db.get_user_by_name("nobody") is None
+
+    with pytest.raises(KeyError, match=re.escape("name alice or email other@example.com already exists")):
+        db.put_user(make_user("alice", "other@example.com"))
+
+    # Renaming keeps the uid.
+    alice.id.name = "alice2"
+    db.replace_user(alice)
+    assert db.get_user(alice.id.uid).id.name == "alice2"
+    assert db.get_user_by_name("alice") is None
+
+    db.del_user(alice.id.uid)
+    assert not db.does_user_exist(alice.id.uid)
+
+
+def test_load_users_overwrite_keeps_uid(db: LocalAdminDatabase) -> None:
+    alice = db.put_user(make_user("alice", "alice@example.com"))
+
+    db.load_users_collection([make_user("alice", "alice@example.com")], overwrite=True)
+
+    assert db.users() == [alice]
+
+
+def test_queries_follow_uid(db: LocalAdminDatabase) -> None:
+    alice = db.put_user(make_user("alice", "alice@example.com"))
+    job = Job(requested_by="alice", requested_by_uid=alice.id.uid, dataset_name="PENGUIN", query=None)
+    db.put_job(job)
+    assert db.get_job(job.uid).requested_by_uid == alice.id.uid

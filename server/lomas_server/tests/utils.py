@@ -1,6 +1,7 @@
 import os
 from contextlib import contextmanager
 from test.support import sleeping_retry
+from uuid import UUID
 
 import httpx2
 from fastapi import status
@@ -42,6 +43,7 @@ def submit_job_wait(
         error = LomasAPIErrorModel.model_validate_json(query_job_submit.content)
         return Job(
             requested_by="",
+            requested_by_uid=UUID(int=0),
             dataset_name="",
             query=None,
             status=JobResultStatus.FAILED,

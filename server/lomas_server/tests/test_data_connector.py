@@ -10,8 +10,12 @@ from csvw_eo.metadata_structure import TableMetadata
 from polars.testing import assert_frame_equal
 
 from lomas_core.exceptions import InternalServerException
-from lomas_core.models.constants import DatasetFileType
+from lomas_core.models.collections import DSS3Access
+from lomas_core.models.constants import DatasetFileType, PrivateDatabaseType
 from lomas_server.data_connector.path_connector import PathConnector
+from lomas_server.data_connector.s3_connector import S3Connector
+from lomas_server.routes.utils import get_dataset_connector
+from lomas_server.tests.test_api_root import TestSetupRootAPIEndpoint
 
 TEST_DATA = Path(__file__).parent / "test_data"
 # Has "NA" nulls, TRUE/FALSE booleans and dates.
@@ -174,3 +178,40 @@ def test_missing_file_fails_on_scan(tmp_path: Path, covid_metadata: TableMetadat
 
     with pytest.raises(InternalServerException):
         connector.get_polars_lf()
+
+
+class TestS3Connector(TestSetupRootAPIEndpoint):
+    """S3 connector built as the worker does, from test_datasets_with_s3.yaml.
+
+    S3 parquet is covered end to end by the client integration tests on TITANIC.
+    """
+
+    def test_s3_csv_scan_matches_pandas(self) -> None:
+        """The lazy scan of an S3 csv gives the same frame as the boto3 and pandas reader."""
+        connector = get_dataset_connector(
+            self.config.database, "TINTIN_S3_TEST", self.config.private_db_credentials
+        )
+        assert isinstance(connector, S3Connector)
+        expected = pl.from_pandas(connector.get_pandas_df())
+        assert_frame_equal(connector.get_polars_lf().collect(), expected)
+
+
+@pytest.mark.parametrize(
+    ("key", "file_type"),
+    [
+        ("data/titanic.parquet", DatasetFileType.PARQUET),
+        ("data/titanic.PARQUET", DatasetFileType.PARQUET),
+        ("data/titanic.csv", DatasetFileType.CSV),
+        ("data/titanic", DatasetFileType.CSV),
+    ],
+)
+def test_s3_file_type(covid_metadata: TableMetadata, key: str, file_type: DatasetFileType) -> None:
+    """S3 suffixes are matched without case, keys without a known suffix are csv."""
+    credentials = DSS3Access(
+        database_type=PrivateDatabaseType.S3,
+        endpoint_url="http://localhost:9000",
+        bucket="bucket",
+        key=key,
+        credentials_name="creds",
+    )
+    assert S3Connector(metadata=covid_metadata, credentials=credentials).file_type == file_type

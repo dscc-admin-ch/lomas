@@ -41,6 +41,9 @@ validation:
   unrecognized_links: warn
   anchors: warn
 
+extra_css:
+  - stylesheets/notebooks.css
+
 extra_javascript:
   - https://cdn.jsdelivr.net/npm/mermaid@11.5.0/dist/mermaid.min.js
 
@@ -59,10 +62,10 @@ nav:
               - client/diffprivlib.md
           - Examples:
               - client/index.md
-              - notebooks/Demo_Client_Notebook.ipynb
-              - notebooks/Demo_Client_Notebook_Smartnoise-SQL.ipynb
-              - notebooks/Demo_Client_Notebook_DiffPrivLib.ipynb
-              - notebooks/Demo_Client_Notebook_OpenDP_Polars.ipynb
+              - notebooks/Demo_Client_Notebook.md
+              - notebooks/Demo_Client_Notebook_Smartnoise-SQL.md
+              - notebooks/Demo_Client_Notebook_DiffPrivLib.md
+              - notebooks/Demo_Client_Notebook_OpenDP_Polars.md
       - Server:
           - Deployment:
               - server/deployment/index.md
@@ -126,10 +129,6 @@ plugins:
   - search
   - autorefs
   - markdown-exec
-  - mkdocs-jupyter:
-      include: ["*.ipynb"]
-      include_requirejs: true
-      no_prompt: True # hides In[#] / Out[#]
   - mike:
       canonical_version: latest
   - mkdocstrings:

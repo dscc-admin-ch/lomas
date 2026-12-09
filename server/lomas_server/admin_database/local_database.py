@@ -170,6 +170,7 @@ class LocalAdminDatabase(AdminDatabase):
                     uid TEXT PRIMARY KEY,
                     user_name TEXT NOT NULL UNIQUE,
                     email TEXT NOT NULL UNIQUE,
+                    sub TEXT UNIQUE,
                     may_query INTEGER NOT NULL,
                     admin INTEGER NOT NULL,
                     user_json TEXT NOT NULL
@@ -412,21 +413,24 @@ class LocalAdminDatabase(AdminDatabase):
         """Loads the list of Users into the database.
 
         Set overwrite to true to replace existing users with the same name. A replaced user keeps
-        its uid (and so its jobs and archives) unless the new entry sets one.
+        its uid (and so its jobs and archives) and its OIDC subject, unless the new entry sets them.
         """
         with _sqlite_connection(self._db_path) as conn:
             for user in users:
-                if overwrite and "uid" not in user.id.model_fields_set:
+                if overwrite:
                     row = conn.execute(
-                        "SELECT uid FROM users WHERE user_name = ?", (user.id.name,)
+                        "SELECT uid, sub FROM users WHERE user_name = ?", (user.id.name,)
                     ).fetchone()
                     if row is not None:
-                        user.id.uid = UUID(row[0])
+                        if "uid" not in user.id.model_fields_set:
+                            user.id.uid = UUID(row[0])
+                        if "sub" not in user.id.model_fields_set:
+                            user.id.sub = row[1]
                 # Overwrite updates the row with the same uid. Not "INSERT OR REPLACE": it would also
                 # silently delete another user holding the same name or email.
                 on_conflict = (
                     " ON CONFLICT(uid) DO UPDATE SET"
-                    " user_name = excluded.user_name, email = excluded.email,"
+                    " user_name = excluded.user_name, email = excluded.email, sub = excluded.sub,"
                     " may_query = excluded.may_query, admin = excluded.admin, user_json = excluded.user_json"
                     if overwrite
                     else ""
@@ -434,12 +438,13 @@ class LocalAdminDatabase(AdminDatabase):
                 try:
                     conn.execute(
                         "INSERT INTO users "
-                        "(uid, user_name, email, may_query, admin, user_json) "
-                        "VALUES (?, ?, ?, ?, ?, ?)" + on_conflict,
+                        "(uid, user_name, email, sub, may_query, admin, user_json) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)" + on_conflict,
                         (
                             str(user.id.uid),
                             user.id.name,
                             user.id.email,
+                            user.id.sub,
                             int(user.may_query),
                             int(user.admin),
                             user.model_dump_json(),
@@ -449,7 +454,7 @@ class LocalAdminDatabase(AdminDatabase):
                     # Because we are in the same context, all previous inserts will be rolled back
                     ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
                     raise KeyError(
-                        f"User with uid {user.id.uid}, name {user.id.name} or email {user.id.email} already exists."
+                        f"User with uid {user.id.uid}, name {user.id.name} or email {user.id.email} (or the same OIDC subject) already exists."
                     ) from e
 
     @override
@@ -482,6 +487,44 @@ class LocalAdminDatabase(AdminDatabase):
         return None if row is None else User.model_validate_json(row[0])
 
     @override
+    @db_span("db.get_user_by_sub", table="admin-db")
+    def get_user_by_sub(self, sub: str) -> User | None:
+        ADMINDB_QUERY_COUNTER.add(1, {"operation": "get_user_by_sub"})
+        with _sqlite_connection(self._db_path) as conn:
+            row = conn.execute("SELECT user_json FROM users WHERE sub = ?", (sub,)).fetchone()
+        return None if row is None else User.model_validate_json(row[0])
+
+    @override
+    @db_span("db.get_user_by_email", table="admin-db")
+    def get_user_by_email(self, email: str) -> User | None:
+        ADMINDB_QUERY_COUNTER.add(1, {"operation": "get_user_by_email"})
+        with _sqlite_connection(self._db_path) as conn:
+            row = conn.execute("SELECT user_json FROM users WHERE email = ?", (email,)).fetchone()
+        return None if row is None else User.model_validate_json(row[0])
+
+    @override
+    @db_span("db.link_sub", table="admin-db")
+    def link_sub(self, user_uid: UUID, sub: str) -> bool:
+        ADMINDB_INSERT_COUNTER.add(1, {"operation": "link_sub"})
+        with _sqlite_connection(self._db_path) as conn:
+            row = conn.execute("SELECT user_json FROM users WHERE uid = ?", (str(user_uid),)).fetchone()
+            if row is None:
+                return False
+            user = User.model_validate_json(row[0])
+            user.id.sub = sub
+            try:
+                # One statement, so a user that already has a subject is never re-linked.
+                cursor = conn.execute(
+                    "UPDATE users SET sub = ?, user_json = ? WHERE uid = ? AND sub IS NULL",
+                    (sub, user.model_dump_json(), str(user_uid)),
+                )
+            except sqlite3.IntegrityError:
+                # The subject is already linked to another user.
+                ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
+                return False
+            return cursor.rowcount == 1
+
+    @override
     @db_span("db.replace_user", table="admin-db")
     def replace_user(self, user: User, current_conn: sqlite3.Connection | None = None) -> None:
         ADMINDB_INSERT_COUNTER.add(1, {"operation": "replace_user"})
@@ -493,6 +536,7 @@ class LocalAdminDatabase(AdminDatabase):
                     SET
                         user_name = ?,
                         email = ?,
+                        sub = ?,
                         may_query = ?,
                         admin = ?,
                         user_json = ?
@@ -501,6 +545,7 @@ class LocalAdminDatabase(AdminDatabase):
                     (
                         user.id.name,
                         user.id.email,
+                        user.id.sub,
                         user.may_query,
                         user.admin,
                         user.model_dump_json(),
@@ -509,7 +554,9 @@ class LocalAdminDatabase(AdminDatabase):
                 )
             except sqlite3.IntegrityError as e:
                 ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
-                raise KeyError(f"Another user has name {user.id.name} or email {user.id.email}.") from e
+                raise KeyError(
+                    f"Another user has name {user.id.name} or email {user.id.email} (or the same OIDC subject)."
+                ) from e
 
             if cursor.rowcount == 0:
                 ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
@@ -590,13 +637,14 @@ class LocalAdminDatabase(AdminDatabase):
             try:
                 conn.execute(
                     """
-                    INSERT into users (uid, user_name, email, may_query, admin, user_json)
-                    VALUES (?, ?, ?, ?, ?, ?)
+                    INSERT into users (uid, user_name, email, sub, may_query, admin, user_json)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         str(user.id.uid),
                         user.id.name,
                         user.id.email,
+                        user.id.sub,
                         user.may_query,
                         user.admin,
                         user.model_dump_json(),
@@ -605,7 +653,7 @@ class LocalAdminDatabase(AdminDatabase):
             except sqlite3.IntegrityError as e:
                 ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
                 raise KeyError(
-                    f"User with uid {user.id.uid}, name {user.id.name} or email {user.id.email} already exists."
+                    f"User with uid {user.id.uid}, name {user.id.name} or email {user.id.email} (or the same OIDC subject) already exists."
                 ) from e
         return user
 

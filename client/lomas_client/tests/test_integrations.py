@@ -99,7 +99,8 @@ def test_oauth2(aria, dex_config) -> None:
 
     client = aria.as_client()
 
-    with pytest.raises(LomasAPIException, match=f"{UserNotFoundException(aria.user_name)!s}"):
+    # Not a lomas user: the error names the email, which an admin would have to add.
+    with pytest.raises(LomasAPIException, match=re.escape(f"{UserNotFoundException(aria.user_email)!s}")):
         client.get_dataset_metadata()
 
 

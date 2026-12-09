@@ -30,6 +30,8 @@ class UserId(BaseModel):
     """Internal, immutable user id. Generated when not given (e.g. in user collection files)."""
     name: str
     """Unique user name, can be changed."""
+    sub: str | None = None
+    """OIDC subject (`sub` claim) of the user at the identity provider. Set on first login if unset."""
     email: str
     client_secret: Annotated[
         str | None,

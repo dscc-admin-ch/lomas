@@ -52,6 +52,7 @@ in
     enable = true;
     providerUrl = "http://localhost:${config.ports.lomas.dex.api}/dex";
     queryUserinfo = true;
+    linkByVerifiedEmail = true;
     clients = {
       apiServer = {
         client_id = "lomas_api";
@@ -223,6 +224,7 @@ in
     LOMAS_SERVER_authenticator__authentication_type = if config.lomas.oidc.enable then "oidc" else "free_pass";
     LOMAS_SERVER_authenticator__oidc_discovery_url = "${config.lomas.oidc.discoveryUrl}";
     LOMAS_SERVER_authenticator__query_userinfo = "${lib.boolToString config.lomas.oidc.queryUserinfo}";
+    LOMAS_SERVER_authenticator__link_by_verified_email = "${lib.boolToString config.lomas.oidc.linkByVerifiedEmail}";
     LOMAS_SERVER_bootstrap = "deadbeef";
     LOMAS_SERVER_database_directory = "/tmp/lomas-db/";
     LOMAS_SERVER_database_job_expiry_delay = "PT3M0S"; # ISO 8601;

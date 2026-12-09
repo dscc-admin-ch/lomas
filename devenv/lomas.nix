@@ -119,6 +119,12 @@ in
       description = "Whether to query the userinfo endpoint or parse access tokens as jwts.";
     };
 
+    oidc.linkByVerifiedEmail = mkOption {
+      type = types.bool;
+      default = true;
+      description = "Whether to link a lomas user to its IdP account (sub) on first login, by verified email.";
+    };
+
     oidc.clients.apiServer = mkOption {
       type = clientIdSecret;
       description = "OIDC client for api server";

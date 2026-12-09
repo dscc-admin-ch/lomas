@@ -138,6 +138,27 @@ class AdminDatabase(ABC):
         """
 
     @abstractmethod
+    def get_user_by_sub(self, sub: str) -> User | None:
+        """Get the user linked to this OIDC subject, None if there is none."""
+
+    @abstractmethod
+    def get_user_by_email(self, email: str) -> User | None:
+        """Get the user with this email, None if there is none."""
+
+    @abstractmethod
+    def link_sub(self, user_uid: UUID, sub: str) -> bool:
+        """Links an OIDC subject to a user that has none yet.
+
+        Args:
+            user_uid (UUID): The uid of the user.
+            sub (str): The OIDC subject.
+
+        Returns:
+            bool: True if linked. False if the user does not exist, already has a subject,
+                or the subject is linked to another user.
+        """
+
+    @abstractmethod
     def replace_user(self, user: User, current_conn: sqlite3.Connection | None = None) -> None:
         """Replaces the existing user in the database with the one provided.
 

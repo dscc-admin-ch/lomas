@@ -4,7 +4,7 @@ from typing import Annotated, Any, Literal
 import jwt
 import requests
 from fastapi.security import SecurityScopes
-from pydantic import BaseModel, Field, HttpUrl
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 from lomas_core.constants import OIDC_LOMAS_CLIENT__CLIENT_ID, WORKER_USER_UID, Scopes
 from lomas_core.exceptions import (
@@ -20,9 +20,29 @@ from lomas_core.models.constants import (
     get_lomas_logger,
 )
 from lomas_server.admin_database.admin_database import AdminDatabase
-from lomas_server.constants import OIDCClaims
 
 logger = get_lomas_logger(__name__)
+
+
+class OIDCUserClaims(BaseModel):
+    """The claims of a verified token (userinfo or decoded JWT) that lomas reads."""
+
+    model_config = ConfigDict(extra="allow")
+
+    sub: str
+    """Subject: the only claim that identifies the user at the IdP."""
+    email: str | None = None
+    """Email, used to link a user on first login only if verified."""
+    email_verified: bool = False
+    """Whether the IdP verified the email."""
+    name: str | None = None
+    """Display name, only used in error messages."""
+
+    @field_validator("email_verified", mode="before")
+    @classmethod
+    def only_true_is_verified(cls, value: Any) -> bool:
+        """Treats anything but a JSON true (e.g. the string "true") as not verified."""
+        return value is True
 
 
 class FreePassAuthenticator(BaseModel):
@@ -47,7 +67,12 @@ class FreePassAuthenticator(BaseModel):
         Returns:
             UserId: The id of the user.
         """
-        return _user_by_name(credentials, admin_database)
+        # Also on every request: a server running like this must not go unnoticed.
+        logger.warning(f"FreePass: user {credentials!r} authenticated without verification.")
+        user = admin_database.get_user_by_name(credentials)
+        if user is None:
+            raise UserNotFoundException(credentials)
+        return user.id
 
 
 class OIDCAuthenticator(BaseModel):
@@ -61,6 +86,11 @@ class OIDCAuthenticator(BaseModel):
     If false, access token is parsed as jwt.
     """
     query_userinfo: bool = True
+    """Whether to link a lomas user to its OIDC subject on first login, by verified email.
+
+    If false, the subject (`sub`) of each user must be set by an admin.
+    """
+    link_by_verified_email: bool = True
 
     # TODO add ttl to cache?
     @cached_property
@@ -110,7 +140,7 @@ class OIDCAuthenticator(BaseModel):
                 # Note: audience is set to lomas client because it receives the token from IdP. Not all IdP support multi-audience.
                 userinfo = jwt.decode(credentials, key=key, audience=OIDC_LOMAS_CLIENT__CLIENT_ID)
 
-            user_name = userinfo[OIDCClaims.USER_NAME]
+            claims = OIDCUserClaims.model_validate(userinfo)
 
         except UnauthorizedAccessException as e:
             raise e
@@ -118,19 +148,44 @@ class OIDCAuthenticator(BaseModel):
             # TODO problematic to add e into error message to client?
             raise UnauthorizedAccessException("Failed bearer token verification.") from e
 
-        return _user_by_name(user_name, admin_database)
+        return self.user_id_from_claims(claims, admin_database)
 
+    def user_id_from_claims(self, claims: OIDCUserClaims, admin_database: AdminDatabase) -> UserId:
+        """Returns the lomas user identified by the verified claims of a token.
 
-def _user_by_name(user_name: str, admin_database: AdminDatabase) -> UserId:
-    """Returns the id of the user with this name.
+        The user is identified by the `sub` claim only. A user without a subject yet is linked
+        to it on first login if `link_by_verified_email` and the token's email is verified.
 
-    Raises:
-        UserNotFoundException: If no user has this name.
-    """
-    user = admin_database.get_user_by_name(user_name)
-    if user is None:
-        raise UserNotFoundException(user_name)
-    return user.id
+        Args:
+            claims (OIDCUserClaims): The verified claims (userinfo or decoded token).
+            admin_database (AdminDatabase): The admin database to find the user in.
+
+        Raises:
+            UserNotFoundException: If no lomas user matches.
+
+        Returns:
+            UserId: The id of the user.
+        """
+        sub = claims.sub
+        user = admin_database.get_user_by_sub(sub)
+        if user is not None:
+            return user.id
+
+        email = claims.email
+        if self.link_by_verified_email and claims.email_verified and email:
+            candidate = admin_database.get_user_by_email(email)
+            if (
+                candidate is not None
+                and candidate.id.sub is None
+                and admin_database.link_sub(candidate.id.uid, sub)
+            ):
+                logger.warning(
+                    f"Linked user {candidate.id.name!r} to OIDC subject {sub!r} by verified email."
+                )
+                candidate.id.sub = sub
+                return candidate.id
+
+        raise UserNotFoundException(email or claims.name or sub)
 
 
 # Ideally should be at the top of the file with forward type reference but oh well

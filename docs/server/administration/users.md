@@ -8,10 +8,15 @@
 
 Adding a user works either through the straightforward "Add user" section or via the "Bulk user import" function. The bulk import method requires properly formatted yaml file listing users and the datasets accessible to them. Below is an example of such a file. You can also find the demo user collection in `server/data/collections/user_collection.yaml` while the pydantic model for users is specified in `core/lomas_core/models/collections.py`.
 
+The email must be unique and match the user's email at the IdP: the user is linked to their IdP
+account by this email on first login (see [user identity](../../concepts/auth.md#user-identity)).
+`uid` and `sub` are optional: Lomas generates the `uid`, and sets `sub` on first login.
+
 ```yaml
 - id:
     name: Alice
     email: "alice@example.com"
+    # sub: "..." # Optional: the IdP subject, if linking by email is disabled.
     client_secret: alice # Only if using Dex, not for production.
   may_query: True
   datasets:

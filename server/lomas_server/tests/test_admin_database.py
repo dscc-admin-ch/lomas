@@ -18,7 +18,7 @@ def make_user(name: str, email: str) -> User:
 
 
 def email_taken(email: str) -> str:
-    return re.escape(f"email {email} already exists")
+    return re.escape(f"or email {email}")
 
 
 def test_put_user_duplicate_email(db: LocalAdminDatabase) -> None:
@@ -59,7 +59,7 @@ def test_replace_user_duplicate_email(db: LocalAdminDatabase) -> None:
     bob = db.put_user(make_user("bob", "bob@example.com"))
 
     bob.id.email = "alice@example.com"
-    with pytest.raises(KeyError, match=re.escape("or email alice@example.com.")):
+    with pytest.raises(KeyError, match=email_taken("alice@example.com")):
         db.replace_user(bob)
 
 
@@ -71,7 +71,7 @@ def test_users_are_keyed_by_uid(db: LocalAdminDatabase) -> None:
     assert db.get_user_by_name("alice") == alice
     assert db.get_user_by_name("nobody") is None
 
-    with pytest.raises(KeyError, match=re.escape("name alice or email other@example.com already exists")):
+    with pytest.raises(KeyError, match=re.escape("name alice or email other@example.com")):
         db.put_user(make_user("alice", "other@example.com"))
 
     # Renaming keeps the uid.
@@ -97,3 +97,15 @@ def test_queries_follow_uid(db: LocalAdminDatabase) -> None:
     job = Job(requested_by="alice", requested_by_uid=alice.id.uid, dataset_name="PENGUIN", query=None)
     db.put_job(job)
     assert db.get_job(job.uid).requested_by_uid == alice.id.uid
+
+
+def test_load_users_overwrite_keeps_sub(db: LocalAdminDatabase) -> None:
+    alice = db.put_user(make_user("alice", "alice@example.com"))
+    assert db.link_sub(alice.id.uid, "sub-alice")
+    assert not db.link_sub(alice.id.uid, "sub-other")
+
+    db.load_users_collection([make_user("alice", "alice@example.com")], overwrite=True)
+
+    stored = db.get_user_by_sub("sub-alice")
+    assert stored is not None
+    assert stored.id.uid == alice.id.uid

@@ -15,7 +15,12 @@ from returns.result import Failure, ResultE, Success
 
 from lomas_core.models.collections import User, UserCollection, UserId
 from lomas_core.models.constants import PrivateDatabaseType
-from lomas_core.models.requests import LomasBudgetRequest, LomasRequestModel
+from lomas_core.models.requests import (
+    LomasBudgetRequest,
+    LomasRequestModel,
+    RenameUserRequest,
+    SetUserSubRequest,
+)
 from lomas_core.models.responses import Budget
 from lomas_server.admin_database.constants import TopDBKey as TK
 from lomas_server.administration.dashboard.utils import (
@@ -212,6 +217,54 @@ flow(
     bind(prev_query_btn),
     map_(st.write),
 )
+
+
+def rename_user_form(row: pd.Series) -> None:
+    with st.form("Rename user"):
+        new_name = st.text_input(f"Rename {row.Name}", key="rename_user_input")
+        submit = st.form_submit_button("Rename")
+
+    if submit and new_name:
+        match query_lomas_auth(
+            f"/users/{row.Uid}", httpx2.patch, json=RenameUserRequest(name=new_name).model_dump()
+        ):
+            case Success(_):
+                st.success(f"{row.Name} renamed to {new_name}.")
+            case Failure(e):
+                st.error(f"Failed to rename {row.Name}: {e}")
+
+
+def set_user_sub_form(row: pd.Series) -> None:
+    # Links the user by hand, e.g. when linking by verified email is disabled.
+    with st.form("Set IdP subject"):
+        new_sub = st.text_input(f"IdP subject (sub) of {row.Name}", key="set_user_sub_input")
+        submit = st.form_submit_button("Set IdP subject")
+
+    if submit and new_sub:
+        match query_lomas_auth(
+            f"/users/{row.Uid}/sub", httpx2.put, json=SetUserSubRequest(sub=new_sub).model_dump()
+        ):
+            case Success(_):
+                st.success(f"{row.Name} linked to IdP subject {new_sub}.")
+            case Failure(e):
+                st.error(f"Failed to link {row.Name}: {e}")
+
+
+def unlink_user_btn(row: pd.Series) -> None:
+    # A linked user can be unlinked, e.g. after an IdP change: it is linked again on next login.
+    if pd.isna(row["IdP subject"]):
+        return
+    if st.button("Unlink IdP account", key="btn_unlink_user"):
+        match query_lomas_auth(f"/users/{row.Uid}/sub", httpx2.delete):
+            case Success(_):
+                st.success(f"{row.Name} unlinked, linked again on next login.")
+            case Failure(e):
+                st.error(f"Failed to unlink {row.Name}: {e}")
+
+
+selected_row.map(rename_user_form)
+selected_row.map(set_user_sub_form)
+selected_row.map(unlink_user_btn)
 
 
 def add_lomas_user(new_user: User) -> ResultE:

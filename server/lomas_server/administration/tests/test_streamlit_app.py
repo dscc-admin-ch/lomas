@@ -124,6 +124,36 @@ def test_add_rm_user(client: TestClient, demo_setup) -> None:
     assert query_lomas("/users", client.get, params={"name": username}) == Success([])
 
 
+def test_rename_link_unlink_user(client: TestClient, demo_setup) -> None:
+    new_user = User(
+        id=UserId(name="toRename", email="rename@user.com", sub="sub-rename"), may_query=True, datasets={}
+    )
+    assert is_successful(query_lomas("/users", client.post, json=new_user.model_dump(mode="json")))
+    uid = str(new_user.id.uid)
+
+    renamed = query_lomas(f"/users/{uid}", client.patch, json={"name": "renamed"})
+    assert renamed.map(lambda u: (u["id"]["uid"], u["id"]["name"])) == Success((uid, "renamed"))
+    assert get_uid(client, "renamed") == uid
+    assert query_lomas("/users", client.get, params={"name": "toRename"}) == Success([])
+
+    # Name taken by another user
+    assert not is_successful(query_lomas(f"/users/{uid}", client.patch, json={"name": "Dr.Antartica"}))
+
+    unlinked = query_lomas(f"/users/{uid}/sub", client.delete)
+    assert unlinked.map(lambda u: u["id"]["sub"]) == Success(None)
+
+    linked = query_lomas(f"/users/{uid}/sub", client.put, json={"sub": "sub-manual"})
+    assert linked.map(lambda u: u["id"]["sub"]) == Success("sub-manual")
+
+    # Subject taken by another user
+    other = User(id=UserId(name="otherSub", email="other-sub@user.com", sub="sub-taken"), may_query=True)
+    assert is_successful(query_lomas("/users", client.post, json=other.model_dump(mode="json")))
+    assert not is_successful(query_lomas(f"/users/{uid}/sub", client.put, json={"sub": "sub-taken"}))
+
+    assert is_successful(query_lomas(f"/users/{uid}", client.delete))
+    assert is_successful(query_lomas(f"/users/{other.id.uid}", client.delete))
+
+
 def test_add_rm_dataset(client: TestClient, demo_setup) -> None:
     user_name = "Dr.Antartica"
     user_uid = get_uid(client, user_name)

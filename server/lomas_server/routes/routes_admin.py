@@ -13,7 +13,13 @@ from lomas_core.exceptions import (
     UserNotFoundException,
 )
 from lomas_core.models.collections import DSInfo, User, UserId
-from lomas_core.models.requests import AddDatasetModel, LomasBudgetRequest, LomasRequestModel
+from lomas_core.models.requests import (
+    AddDatasetModel,
+    LomasBudgetRequest,
+    LomasRequestModel,
+    RenameUserRequest,
+    SetUserSubRequest,
+)
 from lomas_core.models.requests_examples import (
     EXAMPLE_GET_ADMIN_DB_DATA,
     EXAMPLE_GET_DUMMY_DATASET,
@@ -201,6 +207,95 @@ def delete_user(
         raise UserNotFoundException(str(user_uid))
 
     return db.del_user(user_uid)
+
+
+@router.patch("/users/{user_uid}")
+def rename_user(
+    request: Request,
+    _: Annotated[UserId, Security(get_user_id_from_authenticator, scopes=[Scopes.ADMIN])],
+    user_uid: UUID,
+    body: RenameUserRequest,
+) -> User:
+    """Renames the user. Its uid, budgets and archives do not change.
+
+    Args:
+        user_uid (UUID): The uid of the user to rename.
+        body (RenameUserRequest): The new name.
+
+    Returns:
+        User: The renamed user.
+    """
+    db: LocalAdminDatabase = request.app.state.admin_database
+
+    if not db.does_user_exist(user_uid):
+        raise UserNotFoundException(str(user_uid))
+
+    user = db.get_user(user_uid)
+    user.id.name = body.name
+    try:
+        db.replace_user(user)
+    except KeyError as e:
+        raise InvalidQueryException(str(e)) from e
+    return user
+
+
+@router.put("/users/{user_uid}/sub")
+def set_user_sub(
+    request: Request,
+    _: Annotated[UserId, Security(get_user_id_from_authenticator, scopes=[Scopes.ADMIN])],
+    user_uid: UUID,
+    body: SetUserSubRequest,
+) -> User:
+    """Links the user to an IdP account (OIDC subject), replacing any previous link.
+
+    Needed when linking by verified email is disabled, or to fix a link by hand.
+
+    Args:
+        user_uid (UUID): The uid of the user to link.
+        body (SetUserSubRequest): The OIDC subject.
+
+    Returns:
+        User: The linked user.
+    """
+    db: LocalAdminDatabase = request.app.state.admin_database
+
+    if not db.does_user_exist(user_uid):
+        raise UserNotFoundException(str(user_uid))
+
+    user = db.get_user(user_uid)
+    user.id.sub = body.sub
+    try:
+        db.replace_user(user)
+    except KeyError as e:
+        raise InvalidQueryException(str(e)) from e
+    return user
+
+
+@router.delete("/users/{user_uid}/sub")
+def unlink_user_sub(
+    request: Request,
+    _: Annotated[UserId, Security(get_user_id_from_authenticator, scopes=[Scopes.ADMIN])],
+    user_uid: UUID,
+) -> User:
+    """Unlinks the user from its IdP account (OIDC subject).
+
+    The user is linked again on its next login by verified email, e.g. after a change of IdP.
+
+    Args:
+        user_uid (UUID): The uid of the user to unlink.
+
+    Returns:
+        User: The unlinked user.
+    """
+    db: LocalAdminDatabase = request.app.state.admin_database
+
+    if not db.does_user_exist(user_uid):
+        raise UserNotFoundException(str(user_uid))
+
+    user = db.get_user(user_uid)
+    user.id.sub = None
+    db.replace_user(user)
+    return user
 
 
 @router.delete("/collections/{collection_name}")

@@ -77,7 +77,7 @@ def get_users() -> ResultE[list[User]]:
 def get_user_df() -> ResultE[pd.DataFrame]:
     """Get all users into a displayable pandas dataframe."""
     # Specifying columns ever when users is [] allow subsequent .Name to be safe (and return [])
-    columns = ["Name", "Email", "Uid", "datasets", "dsofuser"]
+    columns = ["Name", "Email", "Uid", "IdP subject", "datasets", "dsofuser"]
     return get_users().map(
         lambda users: pd.DataFrame(
             columns=columns,
@@ -86,6 +86,7 @@ def get_user_df() -> ResultE[pd.DataFrame]:
                     u.id.name,
                     u.id.email,
                     str(u.id.uid),
+                    u.id.sub,
                     list(u.datasets.keys()),
                     pd.DataFrame([ds.model_dump(mode="python") for ds in u.datasets.values()]),
                 ]

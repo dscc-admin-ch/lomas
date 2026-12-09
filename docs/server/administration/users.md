@@ -41,7 +41,13 @@ Select the tickbox on the leftmost column of the table to edit a user.
 The ε and δ fields in the dataset list are editable.
 You can also add a new dataset to the user from the available dataset list in the box below.
 For how to add new datasets to Lomas, checkout the [datasets page](datasets.md).
-Finally, the previous queries button let's you display all previous queries run by that user.
+The previous queries button let's you display all previous queries run by that user.
+
+You can also rename the selected user: budgets and previous queries follow, as they are attached to
+the user's `uid`, not its name. If the user is linked to an IdP account (column "IdP subject"), the
+"Unlink IdP account" button removes the link; the user is linked again on its next login (see
+[user identity](../../concepts/auth.md#user-identity)). "Set IdP subject" links the user to an IdP
+account by hand, replacing any previous link.
 
 ## Deletion
 

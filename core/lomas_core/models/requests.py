@@ -85,6 +85,24 @@ class CostQueryModel(LomasRequestModel):
     request_type: Literal[QueryTypes.COST] = QueryTypes.COST
 
 
+class RenameUserRequest(BaseModel):
+    """Admin request to rename a user."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    name: Annotated[str, Field(min_length=1)]
+    """The new, unique, user name."""
+
+
+class SetUserSubRequest(BaseModel):
+    """Admin request to link a user to an IdP account."""
+
+    model_config = ConfigDict(use_attribute_docstrings=True)
+
+    sub: Annotated[str, Field(min_length=1)]
+    """The OIDC subject (`sub` claim) of the user's IdP account, unique among users."""
+
+
 class LomasBudgetRequest(LomasRequestModel):
     epsilon: Annotated[float, Field(gt=0)]
     """Privacy parameter (e.g., 0.1)."""

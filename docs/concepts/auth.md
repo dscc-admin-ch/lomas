@@ -43,11 +43,11 @@ changing the email or the name at the IdP has no effect.
 
     Linking trusts the IdP to verify emails. If your IdP lets users or tenants set unverified
     addresses (e.g. multi-tenant Azure AD), disable linking with
-    `authenticator.link_by_verified_email: false` and set each user's `sub` yourself (field `id.sub`
-    of the user, in the user collection file or the admin API).
+    `authenticator.link_by_verified_email: false` and set each user's `sub` yourself: field `id.sub`
+    in the user collection file, "Set IdP subject" in the dashboard, or `PUT /users/{uid}/sub`.
 
-If you change IdP (or Dex connector), every `sub` changes: unlink the users (set `sub` to empty)
-so that they are linked again on their next login.
+If you change IdP (or Dex connector), every `sub` changes: unlink the users ("Unlink IdP account"
+in the dashboard, or `DELETE /users/{uid}/sub`) so that they are linked again on their next login.
 
 ## Adding users
 

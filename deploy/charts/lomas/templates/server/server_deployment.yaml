@@ -8,38 +8,81 @@ spec:
   selector:
     matchLabels:
       {{- include "lomas.server.selectorLabels" . | nindent 6 }}
+  # The admin database is a SQLite file on a ReadWriteOnce volume:
+  # exactly one server pod may run at a time, so no scaling and no rolling update.
   replicas: 1
+  strategy:
+    type: Recreate
   template:
     metadata:
-      {{- with .Values.server.podAnnotations }}
       annotations:
+        checksum/secrets: {{ include "lomas.server.secretsChecksum" . }}
+        {{- with .Values.server.podAnnotations }}
         {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- end }}
       labels:
         {{- include "lomas.server.selectorLabels" . | nindent 8 }}
+        {{- with .Values.commonLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+        {{- with .Values.server.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
     spec:
       serviceAccountName: {{ include "lomas.serviceAccountName" . }}
+      automountServiceAccountToken: {{ .Values.server.serviceAccount.automountServiceAccountToken }}
+      {{- with .Values.server.podSecurityContext }}
       securityContext:
-        {{- toYaml .Values.server.podSecurityContext | nindent 8 }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.global.imagePullSecrets }}
       imagePullSecrets:
-        {{- toYaml .Values.global.imagePullSecrets | nindent 8}}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
       - name: {{ include "lomas.server.fullname" . }}
+        {{- with .Values.server.securityContext }}
         securityContext:
-            {{- toYaml .Values.server.securityContext | nindent 12 }}
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with .Values.server.resources }}
         resources:
-          {{- toYaml .Values.server.resources | nindent 10}}
-        image: "{{ .Values.server.image.repository }}:{{ .Values.server.image.tag }}"
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        image: {{ include "lomas.server.image" . | quote }}
+        imagePullPolicy: {{ .Values.server.image.pullPolicy }}
         command: ["lomas", "start"]
-        imagePullPolicy: {{ .Values.server.image.imagePullPolicy }}
         ports:
           - name: user-http
-            containerPort: {{ .Values.server.runtime_args.user_host_port }}
+            containerPort: {{ .Values.server.containerPorts.user }}
             protocol: TCP
           - name: admin-http
-            containerPort: {{ .Values.server.runtime_args.admin_host_port }}
+            containerPort: {{ .Values.server.containerPorts.admin }}
             protocol: TCP
+        {{- if .Values.server.startupProbe.enabled }}
+        startupProbe:
+          httpGet:
+            path: /live
+            port: admin-http
+          {{- omit .Values.server.startupProbe "enabled" | toYaml | nindent 10 }}
+        {{- end }}
+        {{- if .Values.server.livenessProbe.enabled }}
+        livenessProbe:
+          httpGet:
+            path: /live
+            port: admin-http
+          {{- omit .Values.server.livenessProbe "enabled" | toYaml | nindent 10 }}
+        {{- end }}
+        {{- if .Values.server.readinessProbe.enabled }}
+        readinessProbe:
+          httpGet:
+            path: /live
+            port: admin-http
+          {{- omit .Values.server.readinessProbe "enabled" | toYaml | nindent 10 }}
+        {{- end }}
         volumeMounts:
+          - name: tmp
+            mountPath: /tmp
           - name: db
             mountPath: /db
           {{- if .Values.server.pvc.backup.enabled }}
@@ -50,93 +93,75 @@ spec:
           - name: data
             mountPath: /data
           {{- end }}
-          {{- if .Values.global.configCABundle.enabled }}
-          - name: trusted-cabundle
-            mountPath: /etc/ssl/certs/{{ .Values.global.configCABundle.filename }}
-            subPath: {{ .Values.global.configCABundle.filename }}
+          {{- with include "lomas.caBundle.volumeMount" . }}{{ . | nindent 10 }}{{ end }}
+          {{- with .Values.server.extraVolumeMounts }}
+          {{- toYaml . | nindent 10 }}
           {{- end }}
         env:
+          {{- include "lomas.commonEnv" . | nindent 10 }}
+          - name: LOMAS_SERVER_BIND_IP
+            value: "0.0.0.0"
+          - name: LOMAS_SERVER_USER_HOST_PORT
+            value: {{ .Values.server.containerPorts.user | quote }}
+          - name: LOMAS_SERVER_ADMIN_HOST_PORT
+            value: {{ .Values.server.containerPorts.admin | quote }}
           - name: LOMAS_SERVER_BOOTSTRAP
             valueFrom:
               secretKeyRef:
                 name: {{ include "lomas.server.bootstrapSecretName" . }}
                 key: {{ include "lomas.server.bootstrapSecretKey" . }}
-          - name: LOMAS_SERVER_BIND_IP
-            value: "0.0.0.0"
-          - name: LOMAS_SERVER_USER_HOST_PORT
-            value: "{{ .Values.server.runtime_args.user_host_port }}"
-          - name: LOMAS_SERVER_ADMIN_HOST_PORT
-            value: "{{ .Values.server.runtime_args.admin_host_port }}"
-          - name: LOMAS_SERVER_WORKER_API_KEY
-            valueFrom:
-              secretKeyRef:
-                name: {{ include "lomas.server.workerApiKeySecretName" . }}
-                key: {{ include "lomas.server.workerApiKeySecretKey" . }}
-          - name: LOMAS_SERVER__ROOT_PATH
-            value: "{{ .Values.server.runtime_args.root_path }}"
-          - name: LOMAS_SERVER_LOG_LEVEL
-            value: "{{ .Values.server.runtime_args.log_level }}"
-          - name: LOMAS_SERVER_LOMAS_LOG_LEVEL
-            value: "{{ .Values.server.runtime_args.lomas_log_level }}"
+          - name: LOMAS_SERVER_ROOT_PATH
+            value: {{ .Values.server.config.rootPath | quote }}
           - name: LOMAS_SERVER_SUBMIT_LIMIT
-            value: "{{ .Values.server.runtime_args.submit_limit }}"
+            value: {{ .Values.server.config.submitLimit | quote }}
           - name: LOMAS_SERVER_TIME_ATTACK__METHOD
-            value: "{{ .Values.server.runtime_args.time_attack.method }}"
+            value: {{ .Values.server.config.timeAttack.method | quote }}
           - name: LOMAS_SERVER_TIME_ATTACK__MAGNITUDE
-            value: "{{ .Values.server.runtime_args.time_attack.magnitude }}"
-          - name: LOMAS_SERVER_ADMIN_DATABASE_DIRECTORY
+            value: {{ .Values.server.config.timeAttack.magnitude | quote }}
+          - name: LOMAS_SERVER_DATABASE_DIRECTORY
             value: "/db/"
-          - name: LOMAS_SERVER_ADMIN_DATABASE_JOB_EXPIRY_DELAY
-            value: "{{ .Values.server.runtime_args.database_job_expiry_delay }}"
+          - name: LOMAS_SERVER_DATABASE_JOB_EXPIRY_DELAY
+            value: {{ printf "PT%dS" (int .Values.config.jobExpirySeconds) | quote }}
           - name: LOMAS_SERVER_CLEAN_ADMIN_DATABASE
-            value: "{{ .Values.server.runtime_args.clean_admin_database }}"
-          {{- if not .Values.server.runtime_args.s3Backup.enabled }}
-          - name: LOMAS_SERVER_BACKUP__LOCAL_DIRECTORY
-            value: "/backup/"
-          {{- else }}
+            value: {{ .Values.server.config.cleanAdminDatabase | quote }}
+          {{- if .Values.server.config.s3Backup.enabled }}
           - name: LOMAS_SERVER_BACKUP__URI
             valueFrom:
               secretKeyRef:
                 name: {{ include "lomas.server.s3BackupUriSecretName" . }}
                 key: {{ include "lomas.server.s3BackupUriSecretKey" . }}
+          {{- else }}
+          - name: LOMAS_SERVER_BACKUP__LOCAL_DIRECTORY
+            value: "/backup/"
           {{- end }}
           - name: LOMAS_SERVER_DATA_DIRECTORY
             value: "/data"
           - name: LOMAS_SERVER_AUTHENTICATOR__AUTHENTICATION_TYPE
-            value: "{{ .Values.server.runtime_args.authenticator.authentication_type }}"
+            value: {{ .Values.server.config.authenticator.authenticationType | quote }}
+          {{- if eq .Values.server.config.authenticator.authenticationType "oidc" }}
           - name: LOMAS_SERVER_AUTHENTICATOR__OIDC_DISCOVERY_URL
-            value: "{{ .Values.server.runtime_args.authenticator.oidc_discovery_url }}"
+            value: {{ .Values.server.config.authenticator.oidcDiscoveryUrl | quote }}
           - name: LOMAS_SERVER_AUTHENTICATOR__QUERY_USERINFO
-            value: "{{ .Values.server.runtime_args.authenticator.query_userinfo }}"
-          {{- range $i, $credSecretName := (include "lomas.server.private-db-credentials-secrets" $) | fromYamlArray }}
-          - name: LOMAS_SERVER_PRIVATE_DB_CREDENTIALS__{{ $i }}
-            valueFrom:
-              secretKeyRef:
-                name: {{ $credSecretName }}
-                key: private-db-credentials
+            value: {{ .Values.server.config.authenticator.queryUserinfo | quote }}
           {{- end }}
-          - name: LOMAS_SERVER_TELEMETRY__ENABLED
-            value: "{{ .Values.server.runtime_args.telemetry.enabled }}"
-          - name: LOMAS_SERVER_TELEMETRY__SERVICE_NAME
-            value: "{{ .Values.server.runtime_args.telemetry.service_name }}"
-          - name: LOMAS_SERVER_TELEMETRY__SERVICE_ID
-            value: "{{ .Values.server.runtime_args.telemetry.service_id}}"
-          - name: LOMAS_SERVER_TELEMETRY__COLLECTOR_ENDPOINT
-            value: "http://{{ include "lomas.otel.fullname" . }}:{{ .Values.otel.service.port }}"
-          - name: LOMAS_SERVER_TELEMETRY__COLLECTOR_INSECURE
-            value: "true"
-          - name: LOMAS_SERVER_OPENDP_FEATURES
-            value: '{{ toJson .Values.server.runtime_args.opendp_features }}'
-          {{- if .Values.global.configCABundle.enabled }}
-          - name: REQUESTS_CA_BUNDLE
-            value: "/etc/ssl/certs/{{ .Values.global.configCABundle.filename }}"
-          - name: SSL_CERT_FILE
-            value: "/etc/ssl/certs/{{ .Values.global.configCABundle.filename }}"
+          {{- with .Values.server.extraEnv }}
+          {{- toYaml . | nindent 10 }}
           {{- end }}
+        {{- with .Values.server.extraEnvFrom }}
+        envFrom:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
       volumes:
+        - name: tmp
+          {{- with .Values.server.tmpSizeLimit }}
+          emptyDir:
+            sizeLimit: {{ . | quote }}
+          {{- else }}
+          emptyDir: {}
+          {{- end }}
         - name: db
           persistentVolumeClaim:
-            claimName: {{ include "lomas.server.dbPVCName" .}}
+            claimName: {{ include "lomas.server.dbPVCName" . }}
         {{- if .Values.server.pvc.data.enabled }}
         - name: data
           persistentVolumeClaim:
@@ -147,13 +172,9 @@ spec:
           persistentVolumeClaim:
             claimName: {{ include "lomas.server.backupPVCName" . }}
         {{- end }}
-        {{- if .Values.global.configCABundle.enabled }}
-        - name: trusted-cabundle
-          configMap:
-            name: {{ .Values.global.configCABundle.name }}
-            items:
-              - key: {{ .Values.global.configCABundle.key }}
-                path: {{ .Values.global.configCABundle.filename }}
+        {{- with include "lomas.caBundle.volume" . }}{{ . | nindent 8 }}{{ end }}
+        {{- with .Values.server.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
         {{- end }}
       {{- with .Values.server.nodeSelector }}
       nodeSelector:

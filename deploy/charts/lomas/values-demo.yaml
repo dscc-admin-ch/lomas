@@ -1,0 +1,141 @@
+# Demo deployment: all components enabled (dex as identity provider, admin
+# dashboard, demo setup job, observability stack). Not for production.
+#
+#   helm install lomas . -f values-demo.yaml
+#
+# Replace the example.com hostnames with ones served by your cluster.
+# On OpenShift, set <component>.ingress.enabled=false and <component>.route.enabled=true
+# (server, dashboard, grafana, dex).
+
+config:
+  # Demo credentials, publicly known: never use them outside a demo.
+  workerApiKey:
+    value: "deadbear"
+  telemetry:
+    enabled: true # uses the bundled collector (otel.create)
+
+server:
+  config:
+    bootstrap:
+      value: "deadbeef"
+    authenticator:
+      oidcDiscoveryUrl: https://lomas-dex.example.com/.well-known/openid-configuration
+  # The data volume is ReadWriteOnce, so that the demo also runs on clusters without
+  # ReadWriteMany storage: the worker is scheduled on the server node (see
+  # worker.affinity below and "Storage" in the Kubernetes deployment docs).
+  pvc:
+    data:
+      accessMode: ReadWriteOnce
+  podLabels:
+    lomas/data-owner: "true"
+  ingress:
+    hostname: "lomas.example.com"
+
+worker:
+  # Runs next to the server pod, to share its ReadWriteOnce data volume. If the server
+  # moves to another node, restart the worker (kubectl rollout restart).
+  affinity:
+    podAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              lomas/data-owner: "true"
+
+demoSetupJob:
+  create: true
+  config:
+    serverUrl: "https://lomas.example.com"
+
+dashboard:
+  enabled: true
+  config:
+    serverUrl: "https://lomas.example.com/"
+  # Must match the dashboard and dex hostnames, and the lomas_dashboard client in
+  # dex.config.staticClients. Demo secrets, publicly known.
+  streamlitServerSecrets:
+    value:
+      auth:
+        clientId: lomas_dashboard
+        clientSecret: lomas_dashboard
+        redirectUri: https://lomas-dashboard.example.com/oauth2callback
+        serverMetadataUrl: https://lomas-dex.example.com/.well-known/openid-configuration
+        cookieSecret: changeme
+        exposeTokens:
+          - access
+          - id
+  ingress:
+    hostname: "lomas-dashboard.example.com"
+
+loki:
+  create: true
+otel:
+  create: true
+prometheus:
+  create: true
+tempo:
+  create: true
+grafana:
+  create: true
+  ingress:
+    hostname: "lomas-grafana.example.com"
+
+dex:
+  create: true
+  fullnameOverride: "lomas-dex"
+
+  image:
+    pullPolicy: "IfNotPresent"
+    repository: "ghcr.io/dexidp/dex"
+    tag: ""
+
+  imagePullSecrets: []
+
+  ingress:
+    enabled: true
+    className: "nginx"
+    hosts:
+      - host: "lomas-dex.example.com"
+        paths:
+          - path: /
+            pathType: Prefix
+
+  route: # OpenShift route, implemented by the lomas chart.
+    enabled: false
+    annotations: {}
+    hostname: "lomas-dex.example.com"
+    tls:
+      insecureEdgeTerminationPolicy: Redirect
+      termination: edge
+
+  rbac:
+    create: false
+  serviceAccount:
+    create: false
+  grpc:
+    enabled: true
+  service:
+    ports:
+      http:
+        port: 4445
+      grpc:
+        port: 4446
+  config:
+    storage:
+      type: "memory"
+    enablePasswordDB: true
+    issuer: https://lomas-dex.example.com
+    oauth2:
+      passwordConnector: local
+    staticClients:
+      - id: lomas_client
+        name: lomas_client
+        public: true
+        redirectURIs:
+          - /device/callback
+      - id: lomas_dashboard
+        name: lomas_dashboard
+        public: false
+        redirectURIs:
+          - https://lomas-dashboard.example.com/oauth2callback
+        secret: lomas_dashboard

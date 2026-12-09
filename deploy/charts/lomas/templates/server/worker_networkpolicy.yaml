@@ -1,0 +1,23 @@
+{{- if .Values.worker.networkPolicy.enabled -}}
+{{- /*
+Denies all ingress to the worker pods: the worker only makes outgoing connections
+(it polls the server for jobs). Egress is restricted if worker.networkPolicy.egress.enabled.
+*/}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "lomas.worker.fullname" . }}
+  labels:
+    {{- include "lomas.worker.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "lomas.worker.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    {{- if .Values.worker.networkPolicy.egress.enabled }}
+    - Egress
+  egress:
+    {{- include "lomas.networkPolicy.egressRules" (dict "root" $ "egress" .Values.worker.networkPolicy.egress "toServerAdmin" true) | trim | nindent 4 }}
+    {{- end }}
+{{- end }}

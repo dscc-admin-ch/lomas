@@ -239,7 +239,6 @@ in
           args = [
             "--ServerApp.ip=0.0.0.0"
             "--ServerApp.port=${config.ports.jupyter}"
-            "--ServerApp.allow_root=True"
             "--ServerApp.open_browser=False"
             "--ExtensionApp.open_browser=False"
             "--IdentityProvider.token=''"

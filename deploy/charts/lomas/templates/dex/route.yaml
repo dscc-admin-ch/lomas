@@ -20,8 +20,10 @@ spec:
   to:
     kind: Service
     name: {{ $fullName }}
+  {{- with .Values.dex.route.tls }}
   tls:
-    {{- toYaml .Values.dex.route.tls | nindent 8 }}
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
   httpHeaders:
     forwardedHeaderPolicy: if-none
 {{- end }}

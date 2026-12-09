@@ -1,0 +1,57 @@
+{{- if .Values.server.networkPolicy.enabled -}}
+{{- /*
+Restricts ingress to the server pods (and egress if server.networkPolicy.egress.enabled):
+  - user port: open (reached through the ingress / route).
+  - admin port (admin API and worker API): only from the worker, and from the dashboard
+    and demo setup job when deployed by this release, from the OpenShift router when
+    server.route.admin is enabled, plus server.networkPolicy.adminExtraFrom.
+*/}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "lomas.server.fullname" . }}
+  labels:
+    {{- include "lomas.server.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "lomas.server.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    {{- if .Values.server.networkPolicy.egress.enabled }}
+    - Egress
+    {{- end }}
+  ingress:
+    - ports:
+        - port: user-http
+          protocol: TCP
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "lomas.worker.selectorLabels" . | nindent 14 }}
+        {{- if .Values.dashboard.enabled }}
+        - podSelector:
+            matchLabels:
+              {{- include "lomas.dashboard.selectorLabels" . | nindent 14 }}
+        {{- end }}
+        {{- if .Values.demoSetupJob.create }}
+        - podSelector:
+            matchLabels:
+              {{- include "lomas.demoSetupJob.selectorLabels" . | nindent 14 }}
+        {{- end }}
+        {{- if .Values.server.route.admin.enabled }}
+        - namespaceSelector:
+            matchLabels:
+              policy-group.network.openshift.io/ingress: ""
+        {{- end }}
+        {{- with .Values.server.networkPolicy.adminExtraFrom }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      ports:
+        - port: admin-http
+          protocol: TCP
+  {{- if .Values.server.networkPolicy.egress.enabled }}
+  egress:
+    {{- include "lomas.networkPolicy.egressRules" (dict "root" $ "egress" .Values.server.networkPolicy.egress "toServerAdmin" false) | trim | nindent 4 }}
+  {{- end }}
+{{- end }}

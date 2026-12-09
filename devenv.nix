@@ -21,6 +21,13 @@ let
   admin_data_dir = "${config.git.root}/server/data";
   user_yaml_path = "${admin_data_dir}/collections/user_collection.yaml";
   dataset_yaml_path = "${admin_data_dir}/collections/dataset_collection_devenv.yaml";
+
+  # docker compose runs the lomas containers as LOMAS_UID:LOMAS_GID (see server/docker-compose.yml):
+  # by default you, so that files written to the bind mounts (notebooks, __pycache__) are yours.
+  # With rootless Docker or Podman, export LOMAS_UID=0 LOMAS_GID=0: root there is your user.
+  composeUser = ''
+    export LOMAS_UID="''${LOMAS_UID:-$(id -u)}" LOMAS_GID="''${LOMAS_GID:-$(id -g)}"
+  '';
 in
 {
   # import our modules
@@ -366,7 +373,7 @@ in
 
   scripts.docker-compose-up = wrapScript {
     pwd = "server";
-    exec = "docker compose --env-file configs/.env.docker-compose up";
+    exec = composeUser + "docker compose --env-file configs/.env.docker-compose up";
   };
 
   scripts.docker-load-image = wrapScript {
@@ -381,6 +388,7 @@ in
   scripts.docker-compose-test = wrapScript {
     pwd = "server";
     exec = ''
+      ${composeUser}
       docker compose -f docker-compose.yml --env-file configs/.env.docker-compose run --rm lomas_client python -m lomas_client.scripts.run_notebook --notebook /code/client/notebooks/Demo_Client_Notebook_OpenDP_Polars_features.ipynb
       docker compose -f docker-compose.yml --env-file configs/.env.docker-compose down
     '';

@@ -1,3 +1,4 @@
+{{- if .Values.prometheus.create }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
@@ -15,7 +16,6 @@ spec:
   storageClassName: {{ .Values.prometheus.pvc.storageClassName | quote }}
   {{- end }}
   resources:
-    limits:
-      storage: {{ .Values.prometheus.pvc.sizeLimit | quote }}
     requests:
-      storage: {{ .Values.prometheus.pvc.sizeRequest | quote }}
+      storage: {{ .Values.prometheus.pvc.size | quote }}
+{{- end }}

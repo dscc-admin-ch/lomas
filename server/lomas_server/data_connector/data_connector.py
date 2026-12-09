@@ -103,13 +103,13 @@ class DataConnector(BaseModel, ABC):
             pd.DataFrame: The pandas dataframe for this dataset.
         """
 
+    @abstractmethod
     def get_polars_lf(self) -> pl.LazyFrame:
         """Get the data in polars lazyframe format.
 
         Returns:
             pl.LazyFrame: The polars lazyframe for this dataset.
         """
-        return pl.from_pandas(self.get_pandas_df()).lazy()
 
     @staticmethod
     def file_type_from_suffix(suffix: str) -> DatasetFileType:

@@ -1,9 +1,8 @@
 import argparse
 import importlib.util
+import subprocess
+import sys
 from pathlib import Path
-
-import nbformat
-from nbclient import NotebookClient
 
 try:
     from lomas_server.administration.scripts.lomas_demo_setup import (
@@ -13,6 +12,9 @@ try:
 except ImportError:
     pass
 
+NOTEBOOK_TIMEOUT = 60 * 5
+DOCS_HTML_DIR = Path(__file__).parent.joinpath("../../../docs/notebooks/html").resolve()
+
 
 def get_client_notebook_files() -> list[Path]:
     """
@@ -20,19 +22,24 @@ def get_client_notebook_files() -> list[Path]:
 
     Assumes the file layout is the same as in the code repository.
     """
-    return [nb.resolve() for nb in Path(__file__).parent.glob("../../notebooks/*.ipynb")]
+    return sorted(nb.resolve() for nb in Path(__file__).parent.glob("../../notebooks/marimo/*.py"))
 
 
 def run_notebook(notebook_file: Path, run_demo_setup: bool, save_output: bool = False) -> None:
-    """Runs the notebook in the given file.
+    """Runs the marimo notebook in the given file.
 
-    Assumes all services in the process compose are up and
-    the file layout is same as in the code repository.
+    The notebook runs in its own process, from its own folder. Assumes all
+    services in the process compose are up and the file layout is the same
+    as in the code repository.
 
     Args:
-        notebook_file (str): _description_
+        notebook_file (Path): Path to the marimo notebook.
         run_demo_setup (bool): Runs the lomas_demo_setup before running the notebook.
-        save_output (bool, optional): Saves the output to the original file. Defaults to False.
+        save_output (bool, optional): Saves the notebook with its outputs as HTML in
+            ``docs/notebooks/html/``, for the docs, if it ran without error. Defaults to False.
+
+    Raises:
+        subprocess.CalledProcessError: If a cell of the notebook fails.
     """
     # Reset demo users and budgets
     if run_demo_setup:
@@ -45,14 +52,42 @@ def run_notebook(notebook_file: Path, run_demo_setup: bool, save_output: bool = 
 
         lomas_demo_setup()
 
-    nb = nbformat.read(notebook_file, as_version=4)
-    nb_client = NotebookClient(
-        nb, resources={"metadata": {"path": str(notebook_file.parent)}}, timeout=60 * 5
-    )
-    nb_client.execute()
+    notebook_file = notebook_file.resolve()
+    if not save_output:
+        # A marimo notebook is a Python script: any failing cell exits non zero.
+        subprocess.run(
+            [sys.executable, str(notebook_file)],
+            cwd=notebook_file.parent,
+            check=True,
+            timeout=NOTEBOOK_TIMEOUT,
+        )
+        return
 
-    if save_output:
-        nbformat.write(nb, notebook_file)
+    # Runs the notebook once and exports it with its outputs. marimo writes the file
+    # even when a cell fails, so export to a temporary file and keep it only on success.
+    html_file = DOCS_HTML_DIR / f"{notebook_file.stem}.html"
+    html_file.parent.mkdir(parents=True, exist_ok=True)
+    tmp_file = html_file.with_suffix(".html.tmp")
+    try:
+        subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "marimo",
+                "export",
+                "html",
+                str(notebook_file),
+                "--output",
+                str(tmp_file),
+                "--force",
+            ],
+            cwd=notebook_file.parent,
+            check=True,
+            timeout=NOTEBOOK_TIMEOUT,
+        )
+        tmp_file.replace(html_file)
+    finally:
+        tmp_file.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
@@ -67,7 +102,12 @@ if __name__ == "__main__":
         action="store_true",
         help="Run the lomas demo setup before every notebook run.",
     )
-    parser.add_argument("--save_output", "-s", action="store_true", help="Save the output to the notebook.")
+    parser.add_argument(
+        "--save_output",
+        "-s",
+        action="store_true",
+        help="Save the notebook with its outputs as HTML for the docs.",
+    )
 
     args = parser.parse_args()
 

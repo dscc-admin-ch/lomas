@@ -74,6 +74,7 @@ enable_error_code = [
   "deprecated"
 ]
 no_site_packages = true
+exclude = ["client/notebooks/marimo/"] # notebooks are not type checked, as with ruff
 show_error_codes = true
 show_column_numbers = true
 follow_imports = "silent"
@@ -107,7 +108,7 @@ warn_required_dynamic_aliases = true
 [tool.pydocstringformatter]
 max-line-length = 110
 write = true
-exclude = [".devenv/**/*.py", "**/api_pb2*"] # pydocstringformatter uses a wierd full path matching from glob.iglob
+exclude = [".devenv/**/*.py", "**/api_pb2*", "**/marimo/**"] # pydocstringformatter uses a wierd full path matching from glob.iglob
 
 [tool.pytest.ini_options]
 log_cli_level = "INFO" # can be overridden in pytest --log-cli-level=DEBUG ...
@@ -126,7 +127,8 @@ markers = [
 
 [tool.ruff]
 line-length = 110
-exclude = ["*.ipynb", "*api_pb2*"]
+exclude = ["*.ipynb", "*api_pb2*", "**/marimo/**"]
+force-exclude = true # also when files are passed explicitly (treefmt, pre-commit)
 
 [tool.ruff.lint]
 # ruff linter -> get available linter list
@@ -174,6 +176,7 @@ ignore = [
   "PT011", # FIXME
   "RUF003"
 ]
+exclude = ["*.ipynb", "*api_pb2*", "**/**/marimo/**"]
 
 [tool.ruff.lint.isort]
 combine-as-imports = true

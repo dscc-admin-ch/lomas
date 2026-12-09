@@ -261,8 +261,12 @@ with st.form("Add user"):
     submit = st.form_submit_button()
 
 if submit:
+    # Checked here because the server's error detail is not shown (only the HTTP status).
+    email_owners = get_user_df().map(lambda udf: dict(zip(udf.Email, udf.Name, strict=True))).value_or({})
     if au_username in list_users():
         st.warning(f"User {au_username} already in the database.")
+    elif au_email in email_owners:
+        st.warning(f"Email {au_email} already used by user {email_owners[au_email]}.")
     elif au_username and au_email:
         new_user = User(
             id=UserId(name=au_username, email=au_email, client_secret=au_password),

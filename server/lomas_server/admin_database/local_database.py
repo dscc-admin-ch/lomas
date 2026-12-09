@@ -168,7 +168,7 @@ class LocalAdminDatabase(AdminDatabase):
                 """
                 CREATE TABLE IF NOT EXISTS users (
                     user_name TEXT PRIMARY KEY,
-                    email TEXT NOT NULL,
+                    email TEXT NOT NULL UNIQUE,
                     may_query INTEGER NOT NULL,
                     admin INTEGER NOT NULL,
                     user_json TEXT NOT NULL
@@ -412,13 +412,22 @@ class LocalAdminDatabase(AdminDatabase):
 
         Set overwrite to true to ignore existing users and overwrite
         """
+        # Overwrite replaces the user with the same name. Not "INSERT OR REPLACE": it would also
+        # silently delete another user holding the same email.
+        on_conflict = (
+            " ON CONFLICT(user_name) DO UPDATE SET"
+            " email = excluded.email, may_query = excluded.may_query,"
+            " admin = excluded.admin, user_json = excluded.user_json"
+            if overwrite
+            else ""
+        )
         with _sqlite_connection(self._db_path) as conn:
-            if overwrite:
-                for user in users:
+            for user in users:
+                try:
                     conn.execute(
-                        "INSERT OR REPLACE INTO users "
+                        "INSERT INTO users "
                         "(user_name, email, may_query, admin, user_json) "
-                        "VALUES (?, ?, ?, ?, ?)",
+                        "VALUES (?, ?, ?, ?, ?)" + on_conflict,
                         (
                             user.id.name,
                             user.id.email,
@@ -427,25 +436,12 @@ class LocalAdminDatabase(AdminDatabase):
                             user.model_dump_json(),
                         ),
                     )
-            else:
-                for user in users:
-                    try:
-                        conn.execute(
-                            "INSERT INTO users "
-                            "(user_name, email, may_query, admin, user_json) "
-                            "VALUES (?, ?, ?, ?, ?)",
-                            (
-                                user.id.name,
-                                user.id.email,
-                                int(user.may_query),
-                                int(user.admin),
-                                user.model_dump_json(),
-                            ),
-                        )
-                    except sqlite3.IntegrityError as e:
-                        # Because we are in the same context, all previous inserts will be rolled back
-                        ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
-                        raise KeyError(f"User with name {user.id.name} already exists.") from e
+                except sqlite3.IntegrityError as e:
+                    # Because we are in the same context, all previous inserts will be rolled back
+                    ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
+                    raise KeyError(
+                        f"User with name {user.id.name} or email {user.id.email} already exists."
+                    ) from e
 
     @override
     @db_span("db.users", table="admin-db")
@@ -473,18 +469,22 @@ class LocalAdminDatabase(AdminDatabase):
     def replace_user(self, user: User, current_conn: sqlite3.Connection | None = None) -> None:
         ADMINDB_INSERT_COUNTER.add(1, {"operation": "replace_user"})
         with _sqlite_connection(self._db_path) if current_conn is None else nullcontext(current_conn) as conn:
-            cursor = conn.execute(
-                """
-                UPDATE users
-                SET
-                    email = ?,
-                    may_query = ?,
-                    admin = ?,
-                    user_json = ?
-                WHERE user_name = ?;
-                """,
-                (user.id.email, user.may_query, user.admin, user.model_dump_json(), user.id.name),
-            )
+            try:
+                cursor = conn.execute(
+                    """
+                    UPDATE users
+                    SET
+                        email = ?,
+                        may_query = ?,
+                        admin = ?,
+                        user_json = ?
+                    WHERE user_name = ?;
+                    """,
+                    (user.id.email, user.may_query, user.admin, user.model_dump_json(), user.id.name),
+                )
+            except sqlite3.IntegrityError as e:
+                ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
+                raise KeyError(f"Another user has email {user.id.email}.") from e
 
             if cursor.rowcount == 0:
                 ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
@@ -571,7 +571,9 @@ class LocalAdminDatabase(AdminDatabase):
                 )
             except sqlite3.IntegrityError as e:
                 ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
-                raise KeyError(f"User with name {user.id.name} already exists.") from e
+                raise KeyError(
+                    f"User with name {user.id.name} or email {user.id.email} already exists."
+                ) from e
 
     @override
     @db_span("db.del_user", table="admin-db")

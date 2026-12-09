@@ -3,7 +3,7 @@ from typing import Annotated
 
 import pandas as pd
 import polars as pl
-from csvw_eo.datatypes import XSD_GROUP_MAP, DataTypesGroups, to_pandas_dtype
+from csvw_eo.datatypes import XSD_GROUP_MAP, DataTypes, DataTypesGroups, to_pandas_dtype
 from csvw_eo.metadata_structure import TableMetadata
 from pydantic import (
     BaseModel,
@@ -14,6 +14,30 @@ from pydantic import (
 )
 
 from lomas_core.models.utils import dataframe_to_dict
+
+
+def to_polars_dtype(csvw_type: DataTypes) -> pl.DataType:
+    """Convert a CSVW datatype to the polars dtype matching to_pandas_dtype.
+
+    Args:
+        csvw_type (DataTypes): CSVW (XML Schema) datatype of the column.
+
+    Returns:
+        pl.DataType: The polars dtype.
+    """
+    match XSD_GROUP_MAP[csvw_type]:
+        case DataTypesGroups.INTEGER:
+            return pl.Int64()
+        case DataTypesGroups.FLOAT:
+            return pl.Float64()
+        case DataTypesGroups.BOOLEAN:
+            return pl.Boolean()
+        case DataTypesGroups.DATETIME:
+            return pl.Datetime("ns")
+        case DataTypesGroups.DURATION:
+            return pl.Duration("ns")
+        case _:
+            return pl.String()
 
 
 class DataConnector(BaseModel, ABC):
@@ -32,6 +56,11 @@ class DataConnector(BaseModel, ABC):
             for col in self.metadata.columns
             if XSD_GROUP_MAP[col.datatype] != DataTypesGroups.DATETIME
         }
+
+    @property
+    def polars_schema(self) -> dict[str, pl.DataType]:
+        """Polars dtypes of the columns, from the metadata."""
+        return {col.name: to_polars_dtype(col.datatype) for col in self.metadata.columns}
 
     @computed_field  # type: ignore[prop-decorator]
     @property

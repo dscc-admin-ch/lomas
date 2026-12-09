@@ -137,6 +137,8 @@ server:
       enabled: true
       storageClassName: ""
       size: 1Gi
+      # Without ReadWriteMany storage, use ReadWriteOnce and schedule the worker on the
+      # server node (see "Storage" in the Kubernetes deployment docs, and values-demo.yaml).
       accessMode: "ReadWriteMany"
       persistence:
         resourcePolicy: ""

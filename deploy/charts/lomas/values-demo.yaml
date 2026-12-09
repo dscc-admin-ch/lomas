@@ -20,8 +20,27 @@ server:
       value: "deadbeef"
     authenticator:
       oidcDiscoveryUrl: https://lomas-dex.example.com/.well-known/openid-configuration
+  # The data volume is ReadWriteOnce, so that the demo also runs on clusters without
+  # ReadWriteMany storage: the worker is scheduled on the server node (see
+  # worker.affinity below and "Storage" in the Kubernetes deployment docs).
+  pvc:
+    data:
+      accessMode: ReadWriteOnce
+  podLabels:
+    lomas/data-owner: "true"
   ingress:
     hostname: "lomas.example.com"
+
+worker:
+  # Runs next to the server pod, to share its ReadWriteOnce data volume. If the server
+  # moves to another node, restart the worker (kubectl rollout restart).
+  affinity:
+    podAffinity:
+      requiredDuringSchedulingIgnoredDuringExecution:
+        - topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              lomas/data-owner: "true"
 
 demoSetupJob:
   create: true

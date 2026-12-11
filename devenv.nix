@@ -381,7 +381,7 @@ in
   scripts.docker-compose-test = wrapScript {
     pwd = "server";
     exec = ''
-      docker compose -f docker-compose.yml --env-file configs/.env.docker-compose run --rm lomas_client python -m lomas_client.scripts.run_notebook --notebook /code/client/notebooks/Demo_Client_Notebook_OpenDP_Polars_features.ipynb
+      docker compose -f docker-compose.yml --env-file configs/.env.docker-compose run --rm lomas_client python -m lomas_client.scripts.run_notebook --notebook /code/client/notebooks/marimo/Demo_Client_Notebook_OpenDP_Polars_features.py
       docker compose -f docker-compose.yml --env-file configs/.env.docker-compose down
     '';
   };

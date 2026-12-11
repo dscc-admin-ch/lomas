@@ -6,7 +6,7 @@ scenarios. These examples will help you understand the practical applications an
 You can also find additional notebooks and examples in our
 [GitHub repository](https://github.com/dscc-admin-ch/lomas/tree/master/client/notebooks)
 
-- [Client Demo](../notebooks/Demo_Client_Notebook.ipynb)
-- [Using Smartnoise SQL](../notebooks/Demo_Client_Notebook_Smartnoise-SQL.ipynb)
-- [Using DiffPrivLib](../notebooks/Demo_Client_Notebook_DiffPrivLib.ipynb)
-- [Using OpenDP Polars](../notebooks/Demo_Client_Notebook_OpenDP_Polars.ipynb)
+- [Client Demo](../notebooks/Demo_Client_Notebook.md)
+- [Using Smartnoise SQL](../notebooks/Demo_Client_Notebook_Smartnoise-SQL.md)
+- [Using DiffPrivLib](../notebooks/Demo_Client_Notebook_DiffPrivLib.md)
+- [Using OpenDP Polars](../notebooks/Demo_Client_Notebook_OpenDP_Polars.md)

@@ -432,12 +432,17 @@ class LocalAdminDatabase(AdminDatabase):
     # Users
     ###########################################################################
 
-    def load_users_collection(self, users: list[User], overwrite: bool) -> None:
+    def load_users_collection(self, users: list[User], overwrite: bool, clean: bool = False) -> None:
         """Loads the list of Users into the database.
 
-        Set overwrite to true to ignore existing users and overwrite
+        Set overwrite to true to ignore existing users and overwrite.
+        Set clean to true to first remove all existing users. They are kept if the load fails.
         """
         with _sqlite_connection(self._db_path, write=True) as conn:
+            if clean:
+                ADMINDB_DELETE_COUNTER.add(1, {"operation": "drop_collection"})
+                conn.execute("DELETE FROM users")
+
             if overwrite:
                 for user in users:
                     conn.execute(
@@ -562,9 +567,6 @@ class LocalAdminDatabase(AdminDatabase):
         Returns:
             None
         """
-        if clean:
-            self.drop_collection(TK.USERS)
-
         # Load yaml data and insert it
         match yaml_file:
             case Path():
@@ -575,7 +577,7 @@ class LocalAdminDatabase(AdminDatabase):
         user_list = UserCollection(**yaml_dict).users
         ADMINDB_INSERT_COUNTER.add(len(user_list), {"operation": "add_users_via_yaml"})
 
-        self.load_users_collection(user_list, overwrite=overwrite)
+        self.load_users_collection(user_list, overwrite=overwrite, clean=clean)
 
     @override
     @db_span("db.put_user", table="admin-db")
@@ -671,12 +673,14 @@ class LocalAdminDatabase(AdminDatabase):
     # Datasets
     ###########################################################################
 
-    def load_dataset_collection(self, datasets: list[DSInfo], path_prefix: Path) -> None:
+    def load_dataset_collection(self, datasets: list[DSInfo], path_prefix: Path, clean: bool = False) -> None:
         """Load a list of datasets.
 
         Args:
             datasets (list[DSInfo]): A list of dataset info.
             path_prefix (Path): The path prefix to preprend to all paths specified in the dataset infos.
+            clean (bool, optional): Whether to first remove all existing datasets. They are kept if the
+                load fails. Defaults to False.
         """
         # Load all the metadata before opening the connection: reading files and S3 objects is slow,
         # and may fail. Other writers must not wait for it.
@@ -733,6 +737,10 @@ class LocalAdminDatabase(AdminDatabase):
 
         # Step 3: add to database
         with _sqlite_connection(self._db_path, write=True) as conn:
+            if clean:
+                ADMINDB_DELETE_COUNTER.add(1, {"operation": "drop_collection"})
+                conn.execute("DELETE FROM datasets")
+
             for row in rows:
                 try:
                     conn.execute(
@@ -779,9 +787,6 @@ class LocalAdminDatabase(AdminDatabase):
         Returns:
             None
         """
-        if clean:
-            self.drop_collection(TK.DATASETS)
-
         match yaml_file:
             case Path():
                 yaml_dict = yaml.safe_load(yaml_file.resolve().open(encoding="utf-8"))
@@ -790,7 +795,7 @@ class LocalAdminDatabase(AdminDatabase):
 
         datasets = DatasetsCollection(**yaml_dict).datasets
         ADMINDB_INSERT_COUNTER.add(len(datasets), {"operation": "add_datasets_via_yaml"})
-        self.load_dataset_collection(datasets, path_prefix)
+        self.load_dataset_collection(datasets, path_prefix, clean=clean)
 
     @override
     @db_span("db.add_dataset", table="admin-db")

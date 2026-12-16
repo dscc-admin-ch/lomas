@@ -2,6 +2,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+import yaml
+from pydantic import ValidationError
 
 from lomas_core.exceptions import InvalidQueryException
 from lomas_core.models.collections import DatasetOfUser, DSInfo, DSPathAccess, User, UserId
@@ -161,3 +163,35 @@ def test_concurrent_updates_of_a_user_are_all_kept(db):
     with ThreadPoolExecutor(max_workers=10) as executor:
         list(executor.map(lambda name: db.del_dataset_to_user(USER, name), names))
     assert set(db.get_user(USER).datasets) == {DATASET}
+
+
+def test_clean_load_replaces_the_collections(db):
+    db.load_dataset_collection([make_dataset("A")], TEST_DATA)
+
+    db.add_users_via_yaml(TEST_DATA / "test_user_collection.yaml", clean=True, overwrite=False)
+    db.add_datasets_via_yaml(TEST_DATA / "test_datasets.yaml", clean=True, path_prefix=TEST_DATA)
+
+    # Dr.Antartica is in the file too: without clean, it would be a duplicate
+    assert len(db.users()) > 1
+    assert "A" not in {ds.dataset_name for ds in db.datasets()}
+
+
+def test_failed_clean_load_keeps_the_collections(db, tmp_path):
+    db.load_dataset_collection([make_dataset("A")], TEST_DATA)
+
+    invalid = tmp_path / "invalid.yaml"
+    invalid.write_text(yaml.safe_dump({"users": [{"id": "invalid"}], "datasets": [{}]}))
+    with pytest.raises(ValidationError):
+        db.add_users_via_yaml(invalid, clean=True, overwrite=False)
+    with pytest.raises(ValidationError):
+        db.add_datasets_via_yaml(invalid, clean=True)
+
+    # Valid, but fails while inserting
+    alice, dataset = make_user("Alice"), make_dataset("B")
+    with pytest.raises(KeyError):
+        db.load_users_collection([alice, alice], overwrite=False, clean=True)
+    with pytest.raises(KeyError):
+        db.load_dataset_collection([dataset, dataset.model_copy(deep=True)], TEST_DATA, clean=True)
+
+    assert [user.id.name for user in db.users()] == [USER]
+    assert [ds.dataset_name for ds in db.datasets()] == ["A"]

@@ -1,0 +1,83 @@
+import pytest
+
+from lomas_core.exceptions import InvalidQueryException
+from lomas_core.models.collections import DatasetOfUser, User, UserId
+from lomas_core.models.requests import SmartnoiseSQLQueryModel
+from lomas_core.models.requests_examples import EXAMPLE_SMARTNOISE_SQL
+from lomas_core.models.responses import Budget, Job, OpenDPQueryResult, QueryResponse
+from lomas_server.admin_database.constants import BudgetDBKey
+from lomas_server.admin_database.local_database import LocalAdminDatabase
+from lomas_server.routes.utils import set_query_result
+
+USER = "Dr.Antartica"
+DATASET = "PENGUIN"
+INITIAL_BUDGET = Budget(epsilon=10, delta=0.5)
+
+
+def make_user(name: str) -> User:
+    return User(
+        id=UserId(name=name, email=f"{name}@example.com"),
+        may_query=True,
+        datasets={DATASET: DatasetOfUser(dataset_name=DATASET, initial_budget=INITIAL_BUDGET)},
+    )
+
+
+@pytest.fixture
+def db(tmp_path):
+    database = LocalAdminDatabase(tmp_path / "db")
+    database.put_user(make_user(USER))
+    return database
+
+
+@pytest.fixture
+def job(db):
+    """A job handed over to a worker."""
+    query = SmartnoiseSQLQueryModel.model_validate(EXAMPLE_SMARTNOISE_SQL)
+    db.put_job(Job(requested_by=USER, dataset_name=DATASET, query=query))
+    return db.get_job_pending()
+
+
+def complete(job: Job, epsilon: float) -> Job:
+    """The update sent back by the worker for a successful job."""
+    result = OpenDPQueryResult(value=42)
+    response = QueryResponse(requested_by=USER, result=result, epsilon=epsilon, delta=0.1)
+    return job.model_copy().complete(response)
+
+
+def test_query_result_charges_budget(db, job):
+    set_query_result(db, complete(job, epsilon=3))
+
+    stored_job = db.get_job(job.uid)
+    assert stored_job.success()
+    assert stored_job.result.result.value == 42
+    assert db.get_budget(USER, DATASET, BudgetDBKey.SPENT) == Budget(epsilon=3, delta=0.1)
+
+
+def test_query_result_over_budget_is_not_released(db, job):
+    with pytest.raises(InvalidQueryException, match="Not enough budget"):
+        set_query_result(db, complete(job, epsilon=11))
+
+    stored_job = db.get_job(job.uid)
+    assert stored_job.failure()
+    assert stored_job.result is None
+    assert "Not enough budget" in stored_job.error.message
+    assert db.get_budget(USER, DATASET, BudgetDBKey.SPENT) == Budget.zero()
+
+
+def test_query_result_failed_in_worker_is_free(db, job):
+    set_query_result(db, job.model_copy().fail(InvalidQueryException("Bad query")))
+
+    stored_job = db.get_job(job.uid)
+    assert stored_job.failure()
+    assert "Bad query" in stored_job.error.message
+    assert db.get_budget(USER, DATASET, BudgetDBKey.SPENT) == Budget.zero()
+
+
+def test_late_query_result_is_ignored(db, job):
+    set_query_result(db, complete(job, epsilon=3))
+
+    with pytest.raises(InvalidQueryException, match="not in progress"):
+        set_query_result(db, complete(job, epsilon=4))
+
+    assert db.get_job(job.uid).result.epsilon == 3
+    assert db.get_budget(USER, DATASET, BudgetDBKey.SPENT) == Budget(epsilon=3, delta=0.1)

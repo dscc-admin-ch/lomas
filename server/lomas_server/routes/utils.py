@@ -195,10 +195,10 @@ def handle_query_to_job(
 
 
 def set_query_result(admin_database: LocalAdminDatabase, job_update: Job) -> None:
-    """Handles finished jobs returned by workers within a single database transaction.
+    """Handles finished jobs returned by workers.
 
-    Checks budget is sufficient and job was successfuly terminated.
-    If any error occurs, database changes are rolled back.
+    Charges the budget and stores the result within a single database transaction.
+    If any error occurs, the job is stored as failed, without its result.
 
     Args:
         admin_database (LocalAdminDatabase): The admin database for this server.
@@ -208,17 +208,15 @@ def set_query_result(admin_database: LocalAdminDatabase, job_update: Job) -> Non
         InvalidQueryException: If job is already done or budget is insufficient.
         InternalServerException: Any unexpected error.
     """
-    with admin_database.get_db_conn() as conn:
-        job = admin_database.get_job(job_update.uid, conn)
+    try:
+        with admin_database.get_db_conn() as conn:
+            job = admin_database.get_job(job_update.uid, conn)
 
-        if not admin_database.get_job_status(job.uid, conn) == JobStatus.IN_PROGRESS:
-            raise InvalidQueryException(f"Job with uid {job_update.uid} not in progress anymore")
+            if not admin_database.get_job_status(job.uid, conn) == JobStatus.IN_PROGRESS:
+                raise InvalidQueryException(f"Job with uid {job_update.uid} not in progress anymore")
 
-        try:
-            # Make sure job did not fail
+            # A job that failed in the worker costs nothing
             if job_update.success():
-                # If job fails, goes directly to finally
-
                 # Validate budget
                 user = admin_database.get_user(job.requested_by, conn)
 
@@ -239,21 +237,20 @@ def set_query_result(admin_database: LocalAdminDatabase, job_update: Job) -> Non
                 dataset_of_user.total_spent_budget += job_budget
                 admin_database.replace_user(user, conn)
 
-                # Store job
-                admin_database.update_job(job_update, conn)
-
-        except Exception as exc:  # pylint: disable=broad-exception-caught
-            # Be safe and rollback
-            conn.rollback()
-
-            # If anything goes bad, just fail the job
-            job.fail(exc)
-            raise exc
-        finally:
-            # Always update job
+            # Store job
             admin_database.update_job(job_update, conn)
 
-        return
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        # Not within the connection context above: the failure must be stored in its own transaction,
+        # to outlive the one that is abandoned because of the exception.
+        with admin_database.get_db_conn() as conn:
+            # Never overwrite a job that is already finished, or that expired and is queued again.
+            if admin_database.get_job_status(job_update.uid, conn) == JobStatus.IN_PROGRESS:
+                # Start from the stored job and not from the worker's update: the latter holds the result,
+                # which must not be released when its budget could not be charged.
+                job = admin_database.get_job(job_update.uid, conn)
+                admin_database.update_job(job.fail(exc), conn)
+        raise
 
 
 def get_dataset_connector(

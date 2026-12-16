@@ -47,28 +47,42 @@ logger = get_lomas_logger(__name__)
 
 
 @contextmanager
-def _sqlite_connection(path: Path) -> Generator[sqlite3.Connection]:
-    """Creates connection context to sqlite database.
+def _sqlite_connection(path: Path, write: bool = False) -> Generator[sqlite3.Connection]:
+    """Opens a connection to a sqlite database, holding a single transaction.
+
+    The transaction is committed when the context exits normally, and rolled back when an exception
+    leaves it. An exception caught within the context does not roll back anything.
+
+    While a write context is open, do not open another one on the same database: it would wait for
+    the first one until it times out. Share the connection instead (see `current_conn` parameters).
+
+    Args:
+        path (Path): The path of the database.
+        write (bool, optional): Whether the transaction writes to the database. Defaults to False.
 
     Yields:
-        Generator[sqlite3.Connection]: The connection context.
+        Generator[sqlite3.Connection]: The connection, with an open transaction.
     """
-    # autocommit = False
-    # - sqlite3 ensures that a transaction is always open, so connect(), Connection.commit(), and Connection.rollback() will implicitly open a new transaction
-    #     (immediately after closing the pending one, for the latter two). sqlite3 uses BEGIN DEFERRED statements when opening transactions.
-    # - Transactions should be committed explicitly using commit().
-    # - Transactions should be rolled back explicitly using rollback().
-    # - An implicit rollback is performed if the database is close()-ed with pending changes.
-    with closing(sqlite3.connect(path, timeout=30, autocommit=False)) as conn:
-        conn.executescript("COMMIT;PRAGMA journal_mode=WAL;PRAGMA busy_timeout=30000")
-        yield conn
-        ### Connection Context exits:
-        # If the body of the with statement finishes without exceptions, the transaction is committed.
-        #   If this commit fails, or if the body of the with statement raises an uncaught exception, the transaction is rolled back.
-        #   A new transaction is implicitly opened after committing or rolling back.
-        # If there is no open transaction upon leaving the body of the with statement, the context manager does nothing.
-        ### Closing Context exits:
-        # Implicit rollback on pending changes
+    # Why a context: callers cannot forget to commit, to roll back or to close. There are two, as
+    # `with conn` ends the transaction but does not close the connection, and `closing` does the opposite.
+    with closing(sqlite3.connect(path, timeout=30, autocommit=True)) as conn:
+        # Why BEGIN IMMEDIATE: a plain BEGIN (deferred) takes the write lock at the first write only. If
+        # another connection writes between our first read and our first write (e.g. read a budget, then
+        # update it), sqlite fails with "database is locked", without waiting for the timeout. IMMEDIATE
+        # takes the lock up front: writers queue here, and what they read cannot change before they write.
+        # Why autocommit=True until then: with autocommit=False, python always opens the transaction
+        # itself, and only ever with a plain BEGIN.
+        conn.execute("BEGIN IMMEDIATE" if write else "BEGIN")
+
+        # Why autocommit=False then: it keeps the transaction opened above, and commit(), rollback() and
+        # `with conn` work as expected. They do nothing if autocommit=True, where each statement is
+        # committed on its own.
+        # Never execute a raw COMMIT or ROLLBACK: python would not open a new transaction, and the next
+        # statements would silently be committed one by one.
+        conn.autocommit = False
+
+        with conn:
+            yield conn
 
 
 class LocalAdminDatabase(AdminDatabase):
@@ -97,12 +111,14 @@ class LocalAdminDatabase(AdminDatabase):
         self._init_sqlite_dbs()
 
     def get_db_conn(self) -> AbstractContextManager[sqlite3.Connection]:
-        """Creates connection context to sqlite database.
+        """Creates connection context to sqlite database, to run several operations in one transaction.
+
+        See `_sqlite_connection` for when the transaction is committed or rolled back.
 
         Yields:
             Generator[sqlite3.Connection]: The connection context.
         """
-        return _sqlite_connection(self._db_path)
+        return _sqlite_connection(self._db_path, write=True)
 
     @override
     def wipe(self) -> None:
@@ -112,7 +128,13 @@ class LocalAdminDatabase(AdminDatabase):
 
     def _init_sqlite_dbs(self) -> None:
         """Set defaults for jobs db."""
-        with _sqlite_connection(self._db_path) as conn:
+        for path in (self._db_path, self._archives_db_path):
+            with closing(sqlite3.connect(path, timeout=30, autocommit=True)) as conn:
+                # WAL lets readers work while a transaction writes. The journal mode is stored in the
+                # database file: setting it once is enough. It cannot be set within a transaction.
+                conn.execute("PRAGMA journal_mode=WAL")
+
+        with _sqlite_connection(self._db_path, write=True) as conn:
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS jobs (
@@ -193,7 +215,7 @@ class LocalAdminDatabase(AdminDatabase):
                 """
             )
 
-        with _sqlite_connection(self._archives_db_path) as conn:
+        with _sqlite_connection(self._archives_db_path, write=True) as conn:
             conn.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS archives (
@@ -239,7 +261,7 @@ class LocalAdminDatabase(AdminDatabase):
     def expire_jobs(self, delay: timedelta) -> list[UUID]:
         ADMINDB_QUERY_COUNTER.add(1, {"operation": "expire_jobs"})
 
-        with _sqlite_connection(self._db_path) as conn:
+        with _sqlite_connection(self._db_path, write=True) as conn:
             rows = conn.execute(
                 """
                 UPDATE jobs
@@ -266,7 +288,7 @@ class LocalAdminDatabase(AdminDatabase):
 
         self.expire_jobs(delay=self.job_expiry_delay)
 
-        with _sqlite_connection(self._db_path) as conn:
+        with _sqlite_connection(self._db_path, write=True) as conn:
             row = conn.execute(
                 """
                 UPDATE jobs
@@ -303,7 +325,7 @@ class LocalAdminDatabase(AdminDatabase):
     @db_span("db.put_job", table="admin-db")
     def put_job(self, job: Job) -> None:
         ADMINDB_INSERT_COUNTER.add(1, {"operation": "put_job"})
-        with _sqlite_connection(self._db_path) as conn:
+        with _sqlite_connection(self._db_path, write=True) as conn:
             try:
                 conn.execute(
                     """
@@ -336,7 +358,11 @@ class LocalAdminDatabase(AdminDatabase):
         merged_data = job.model_dump() | job_update.model_dump(exclude_unset=True)
         merged_job = Job.model_validate(merged_data)
 
-        with _sqlite_connection(self._db_path) if current_conn is None else nullcontext(current_conn) as conn:
+        with (
+            _sqlite_connection(self._db_path, write=True)
+            if current_conn is None
+            else nullcontext(current_conn) as conn
+        ):
             cursor = conn.execute(
                 """
                 UPDATE jobs
@@ -362,7 +388,7 @@ class LocalAdminDatabase(AdminDatabase):
 
         # Ignore cost and dummy queries
         if job.query is not None and job.query.request_type == QueryTypes.QUERY:
-            with _sqlite_connection(self._archives_db_path) as conn:
+            with _sqlite_connection(self._archives_db_path, write=True) as conn:
                 conn.execute(
                     "INSERT OR REPLACE INTO archives "
                     "(uid, user_name, dataset_name, status, archived_at, job_json) "
@@ -412,7 +438,7 @@ class LocalAdminDatabase(AdminDatabase):
 
         Set overwrite to true to ignore existing users and overwrite
         """
-        with _sqlite_connection(self._db_path) as conn:
+        with _sqlite_connection(self._db_path, write=True) as conn:
             if overwrite:
                 for user in users:
                     conn.execute(
@@ -443,7 +469,7 @@ class LocalAdminDatabase(AdminDatabase):
                             ),
                         )
                     except sqlite3.IntegrityError as e:
-                        # Because we are in the same context, all previous inserts will be rolled back
+                        # The exception leaves the connection context: all previous inserts are rolled back
                         ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
                         raise KeyError(f"User with name {user.id.name} already exists.") from e
 
@@ -472,7 +498,11 @@ class LocalAdminDatabase(AdminDatabase):
     @db_span("db.replace_user", table="admin-db")
     def replace_user(self, user: User, current_conn: sqlite3.Connection | None = None) -> None:
         ADMINDB_INSERT_COUNTER.add(1, {"operation": "replace_user"})
-        with _sqlite_connection(self._db_path) if current_conn is None else nullcontext(current_conn) as conn:
+        with (
+            _sqlite_connection(self._db_path, write=True)
+            if current_conn is None
+            else nullcontext(current_conn) as conn
+        ):
             cursor = conn.execute(
                 """
                 UPDATE users
@@ -560,7 +590,7 @@ class LocalAdminDatabase(AdminDatabase):
         """
         ADMINDB_INSERT_COUNTER.add(1, {"operation": "put_user"})
 
-        with _sqlite_connection(self._db_path) as conn:
+        with _sqlite_connection(self._db_path, write=True) as conn:
             try:
                 conn.execute(
                     """
@@ -577,7 +607,7 @@ class LocalAdminDatabase(AdminDatabase):
     @db_span("db.del_user", table="admin-db")
     def del_user(self, user_name: str) -> None:
         ADMINDB_DELETE_COUNTER.add(1, {"operation": "del_user"})
-        with _sqlite_connection(self._db_path) as conn:
+        with _sqlite_connection(self._db_path, write=True) as conn:
             conn.execute("DELETE FROM users WHERE user_name = ?", (user_name,))
 
     @override
@@ -626,13 +656,12 @@ class LocalAdminDatabase(AdminDatabase):
         value: Budget,
     ) -> None:
         ADMINDB_INSERT_COUNTER.add(1, {"operation": "set_budget"})
-        with self.get_db_conn() as conn:
+        with _sqlite_connection(self._db_path, write=True) as conn:
             try:
                 user = self.get_user(user_name, conn)
                 setattr(user.datasets[dataset_name], parameter, value)
                 self.replace_user(user, conn)
             except Exception as exc:  # pylint: disable=broad-exception-caught
-                conn.rollback()
                 ADMINDB_ERROR_COUNTER.add(1, {"operation": "any_error"})
                 raise exc
 
@@ -700,7 +729,7 @@ class LocalAdminDatabase(AdminDatabase):
             rows.append((dataset_name, ds.model_dump_json(), metadata.model_dump_json()))
 
         # Step 3: add to database
-        with _sqlite_connection(self._db_path) as conn:
+        with _sqlite_connection(self._db_path, write=True) as conn:
             for row in rows:
                 try:
                     conn.execute(
@@ -712,7 +741,7 @@ class LocalAdminDatabase(AdminDatabase):
                         row,
                     )
                 except sqlite3.IntegrityError as e:
-                    # Because we are in the same context, all previous inserts will be rolled back
+                    # The exception leaves the connection context: all previous inserts are rolled back
                     ADMINDB_ERROR_COUNTER.add(1, {"operation": "dataset_key_error"})
                     raise KeyError(f"Dataset with name {row[0]} already exists.") from e
 
@@ -870,7 +899,7 @@ class LocalAdminDatabase(AdminDatabase):
         ds_metadata = TableMetadata.from_dict(metadata_dict)
 
         # Step 4: Insert into db
-        with _sqlite_connection(self._db_path) as conn:
+        with _sqlite_connection(self._db_path, write=True) as conn:
             conn.execute(
                 "INSERT INTO datasets (dataset_name, dataset_json, metadata_json) VALUES (?, ?, ?)",
                 (ds_info.dataset_name, ds_info.model_dump_json(), ds_metadata.model_dump_json()),
@@ -880,7 +909,7 @@ class LocalAdminDatabase(AdminDatabase):
     @db_span("db.delete_dataset", table="admin-db")
     def del_dataset(self, dataset_name: str) -> None:
         ADMINDB_DELETE_COUNTER.add(1, {"operation": "delete_dataset"})
-        with _sqlite_connection(self._db_path) as conn:
+        with _sqlite_connection(self._db_path, write=True) as conn:
             conn.execute("DELETE FROM datasets WHERE dataset_name = ?", (dataset_name,))
 
     @override
@@ -934,7 +963,7 @@ class LocalAdminDatabase(AdminDatabase):
         metadata_dict = json.loads(content)
         validated_metadata = TableMetadata.from_dict(metadata_dict).model_dump_json()
 
-        with _sqlite_connection(self._db_path) as conn:
+        with _sqlite_connection(self._db_path, write=True) as conn:
             cursor = conn.execute(
                 """
                 UPDATE datasets
@@ -958,19 +987,19 @@ class LocalAdminDatabase(AdminDatabase):
 
         match collection:
             case TK.USERS:
-                with _sqlite_connection(self._db_path) as conn:
+                with _sqlite_connection(self._db_path, write=True) as conn:
                     conn.execute("DELETE FROM users")
             case TK.JOBS:
-                with _sqlite_connection(self._db_path) as conn:
+                with _sqlite_connection(self._db_path, write=True) as conn:
                     conn.execute("DELETE FROM jobs")
             case TK.ARCHIVE:
-                with _sqlite_connection(self._archives_db_path) as conn:
+                with _sqlite_connection(self._archives_db_path, write=True) as conn:
                     conn.execute("DELETE FROM archives")
             case TK.MISC_KEYS:
-                with _sqlite_connection(self._db_path) as conn:
+                with _sqlite_connection(self._db_path, write=True) as conn:
                     conn.execute("DELETE FROM misc")
             case TK.DATASETS:
-                with _sqlite_connection(self._db_path) as conn:
+                with _sqlite_connection(self._db_path, write=True) as conn:
                     conn.execute("DELETE FROM datasets")
 
         self._init_sqlite_dbs()
@@ -979,7 +1008,7 @@ class LocalAdminDatabase(AdminDatabase):
     @db_span("db.set_bootstrap", table="admin-db")
     def set_bootstrap(self, bootstrap: str) -> None:
         ADMINDB_INSERT_COUNTER.add(1, {"operation": "set_bootstrap"})
-        with _sqlite_connection(self._db_path) as conn:
+        with _sqlite_connection(self._db_path, write=True) as conn:
             conn.execute(
                 "UPDATE misc SET value = ?, disabled = ? WHERE name = ?",
                 (bootstrap, int(False), MiscDBKeys.BOOTSTRAP),
@@ -1004,7 +1033,7 @@ class LocalAdminDatabase(AdminDatabase):
     @db_span("db.set_bootstrap_disabled", table="admin-db")
     def set_bootstrap_disabled(self, bootstrap_disabled: bool = True) -> None:
         ADMINDB_INSERT_COUNTER.add(1, {"operation": "set_bootstrap_disabled"})
-        with _sqlite_connection(self._db_path) as conn:
+        with _sqlite_connection(self._db_path, write=True) as conn:
             conn.execute(
                 "UPDATE misc SET disabled = ? WHERE name = ?",
                 (int(bootstrap_disabled), MiscDBKeys.BOOTSTRAP),

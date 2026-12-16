@@ -105,3 +105,45 @@ def test_load_datasets_unreadable_metadata_adds_nothing(db):
         db.load_dataset_collection(datasets, TEST_DATA)
 
     assert db.datasets() == []
+
+
+def test_load_datasets_is_rolled_back_on_duplicate(db):
+    db.load_dataset_collection([make_dataset("B")], TEST_DATA)
+
+    # A is inserted before the duplicate B fails
+    with pytest.raises(KeyError, match="B already exists"):
+        db.load_dataset_collection([make_dataset("A"), make_dataset("B")], TEST_DATA)
+
+    assert [ds.dataset_name for ds in db.datasets()] == ["B"]
+
+
+def test_load_users_is_rolled_back_on_duplicate(db):
+    # Alice is inserted before the duplicate USER fails
+    with pytest.raises(KeyError, match="already exists"):
+        db.load_users_collection([make_user("Alice"), make_user(USER)], overwrite=False)
+
+    assert [user.id.name for user in db.users()] == [USER]
+
+
+@pytest.mark.parametrize("overwrite", [True, False])
+def test_load_users_is_committed(db, overwrite):
+    db.load_users_collection([make_user("Alice"), make_user("Bob")], overwrite=overwrite)
+
+    assert {user.id.name for user in db.users()} == {USER, "Alice", "Bob"}
+
+
+def test_budget_is_not_charged_if_result_cannot_be_stored(db, job, monkeypatch):
+    update_job = db.update_job
+
+    def fail_on_success(job_update, *args):
+        if job_update.success():
+            raise RuntimeError("Cannot store job")
+        update_job(job_update, *args)
+
+    monkeypatch.setattr(db, "update_job", fail_on_success)
+
+    with pytest.raises(RuntimeError, match="Cannot store job"):
+        set_query_result(db, complete(job, epsilon=3))
+
+    assert db.get_job(job.uid).failure()
+    assert db.get_budget(USER, DATASET, BudgetDBKey.SPENT) == Budget.zero()

@@ -1,7 +1,10 @@
+from pathlib import Path
+
 import pytest
 
 from lomas_core.exceptions import InvalidQueryException
-from lomas_core.models.collections import DatasetOfUser, User, UserId
+from lomas_core.models.collections import DatasetOfUser, DSInfo, DSPathAccess, User, UserId
+from lomas_core.models.constants import PrivateDatabaseType
 from lomas_core.models.requests import SmartnoiseSQLQueryModel
 from lomas_core.models.requests_examples import EXAMPLE_SMARTNOISE_SQL
 from lomas_core.models.responses import Budget, Job, OpenDPQueryResult, QueryResponse
@@ -12,6 +15,7 @@ from lomas_server.routes.utils import set_query_result
 USER = "Dr.Antartica"
 DATASET = "PENGUIN"
 INITIAL_BUDGET = Budget(epsilon=10, delta=0.5)
+TEST_DATA = Path(__file__).parent / "test_data"
 
 
 def make_user(name: str) -> User:
@@ -19,6 +23,17 @@ def make_user(name: str) -> User:
         id=UserId(name=name, email=f"{name}@example.com"),
         may_query=True,
         datasets={DATASET: DatasetOfUser(dataset_name=DATASET, initial_budget=INITIAL_BUDGET)},
+    )
+
+
+def make_dataset(name: str, metadata_file: str = "penguin_metadata.json") -> DSInfo:
+    def access(path: str) -> DSPathAccess:
+        return DSPathAccess(database_type=PrivateDatabaseType.PATH, path=Path(path))
+
+    return DSInfo(
+        dataset_name=name,
+        dataset_access=access("test_penguin.csv"),
+        metadata_access=access(f"metadata/{metadata_file}"),
     )
 
 
@@ -81,3 +96,12 @@ def test_late_query_result_is_ignored(db, job):
 
     assert db.get_job(job.uid).result.epsilon == 3
     assert db.get_budget(USER, DATASET, BudgetDBKey.SPENT) == Budget(epsilon=3, delta=0.1)
+
+
+def test_load_datasets_unreadable_metadata_adds_nothing(db):
+    datasets = [make_dataset("A"), make_dataset("B", metadata_file="missing.json")]
+
+    with pytest.raises(FileNotFoundError):
+        db.load_dataset_collection(datasets, TEST_DATA)
+
+    assert db.datasets() == []

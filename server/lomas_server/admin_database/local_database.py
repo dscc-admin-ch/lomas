@@ -646,56 +646,62 @@ class LocalAdminDatabase(AdminDatabase):
             datasets (list[DSInfo]): A list of dataset info.
             path_prefix (Path): The path prefix to preprend to all paths specified in the dataset infos.
         """
+        # Load all the metadata before opening the connection: reading files and S3 objects is slow,
+        # and may fail. Other writers must not wait for it.
+        rows: list[tuple[str, str, str]] = []
+        for ds in datasets:
+            # Step 1: overwrite path
+            if isinstance(ds.dataset_access, DSPathAccess):
+                match ds.dataset_access.path:
+                    case HttpUrl():
+                        pass
+                    case Path():
+                        ds.dataset_access.path = path_prefix / ds.dataset_access.path
+            if isinstance(ds.metadata_access, DSPathAccess):
+                match ds.metadata_access.path:
+                    case HttpUrl():
+                        pass
+                    case Path():
+                        ds.metadata_access.path = path_prefix / ds.metadata_access.path
+
+            # Step 2: add metadata collections (one metadata per dataset)
+            dataset_name = ds.dataset_name
+            metadata_access = ds.metadata_access
+
+            match metadata_access:
+                case DSPathAccess():
+                    with metadata_access.path.open("r", encoding="utf-8") as f:
+                        metadata_dict = json.load(f)
+
+                case DSS3Access():
+                    client = boto3.client(
+                        "s3",
+                        endpoint_url=str(metadata_access.endpoint_url),
+                        aws_access_key_id=metadata_access.access_key_id,
+                        aws_secret_access_key=metadata_access.secret_access_key,
+                    )
+                    response = client.get_object(
+                        Bucket=metadata_access.bucket,
+                        Key=metadata_access.key,
+                    )
+                    try:
+                        metadata_dict = json.loads(response["Body"].read())
+                    except json.JSONDecodeError as e:
+                        ADMINDB_ERROR_COUNTER.add(1, {"operation": "json_decode_error"})
+                        raise e
+
+                case _:
+                    ADMINDB_ERROR_COUNTER.add(1, {"operation": "metadata_db_type_error"})
+                    raise InternalServerException(
+                        f"Unknown metadata_db_type PrivateDatabaseType: {metadata_access.database_type}"
+                    )
+
+            metadata = TableMetadata.from_dict(metadata_dict)
+            rows.append((dataset_name, ds.model_dump_json(), metadata.model_dump_json()))
+
+        # Step 3: add to database
         with _sqlite_connection(self._db_path) as conn:
-            for ds in datasets:
-                # Step 1: overwrite path
-                if isinstance(ds.dataset_access, DSPathAccess):
-                    match ds.dataset_access.path:
-                        case HttpUrl():
-                            pass
-                        case Path():
-                            ds.dataset_access.path = path_prefix / ds.dataset_access.path
-                if isinstance(ds.metadata_access, DSPathAccess):
-                    match ds.metadata_access.path:
-                        case HttpUrl():
-                            pass
-                        case Path():
-                            ds.metadata_access.path = path_prefix / ds.metadata_access.path
-
-                # Step 2: add metadata collections (one metadata per dataset)
-                dataset_name = ds.dataset_name
-                metadata_access = ds.metadata_access
-
-                match metadata_access:
-                    case DSPathAccess():
-                        with metadata_access.path.open("r", encoding="utf-8") as f:
-                            metadata_dict = json.load(f)
-
-                    case DSS3Access():
-                        client = boto3.client(
-                            "s3",
-                            endpoint_url=str(metadata_access.endpoint_url),
-                            aws_access_key_id=metadata_access.access_key_id,
-                            aws_secret_access_key=metadata_access.secret_access_key,
-                        )
-                        response = client.get_object(
-                            Bucket=metadata_access.bucket,
-                            Key=metadata_access.key,
-                        )
-                        try:
-                            metadata_dict = json.loads(response["Body"].read())
-                        except json.JSONDecodeError as e:
-                            ADMINDB_ERROR_COUNTER.add(1, {"operation": "json_decode_error"})
-                            raise e
-
-                    case _:
-                        ADMINDB_ERROR_COUNTER.add(1, {"operation": "metadata_db_type_error"})
-                        raise InternalServerException(
-                            f"Unknown metadata_db_type PrivateDatabaseType: {metadata_access.database_type}"
-                        )
-
-                metadata = TableMetadata.from_dict(metadata_dict)
-                # Step 3: add to database
+            for row in rows:
                 try:
                     conn.execute(
                         """
@@ -703,12 +709,12 @@ class LocalAdminDatabase(AdminDatabase):
                         (dataset_name, dataset_json, metadata_json)
                         VALUES (?, ?, ?)
                         """,
-                        (dataset_name, ds.model_dump_json(), metadata.model_dump_json()),
+                        row,
                     )
                 except sqlite3.IntegrityError as e:
                     # Because we are in the same context, all previous inserts will be rolled back
                     ADMINDB_ERROR_COUNTER.add(1, {"operation": "dataset_key_error"})
-                    raise KeyError(f"Dataset with name {dataset_name} already exists.") from e
+                    raise KeyError(f"Dataset with name {row[0]} already exists.") from e
 
     @override
     @db_span("db.datasets", table="admin-db")

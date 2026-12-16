@@ -351,18 +351,17 @@ class LocalAdminDatabase(AdminDatabase):
     def update_job(self, job_update: Job, current_conn: sqlite3.Connection | None = None) -> None:
         ADMINDB_INSERT_COUNTER.add(1, {"operation": "update_job"})
 
-        uid = job_update.uid
-        job = self.get_job(uid, current_conn)
-
-        # Does not perform a deep merge, but not required here.
-        merged_data = job.model_dump() | job_update.model_dump(exclude_unset=True)
-        merged_job = Job.model_validate(merged_data)
-
         with (
             _sqlite_connection(self._db_path, write=True)
             if current_conn is None
             else nullcontext(current_conn) as conn
         ):
+            job = self.get_job(job_update.uid, conn)
+
+            # Does not perform a deep merge, but not required here.
+            merged_data = job.model_dump() | job_update.model_dump(exclude_unset=True)
+            merged_job = Job.model_validate(merged_data)
+
             cursor = conn.execute(
                 """
                 UPDATE jobs
@@ -524,18 +523,22 @@ class LocalAdminDatabase(AdminDatabase):
     @db_span("db.add_dataset_to_user", table="admin-db")
     def add_dataset_to_user(self, username: str, dataset_name: str, initial_budget: Budget) -> None:
         ADMINDB_INSERT_COUNTER.add(1, {"operation": "add_dataset_to_user"})
-        user = self.get_user(username)
         ds = DatasetOfUser(dataset_name=dataset_name, initial_budget=initial_budget)
-        user.datasets = user.datasets | {dataset_name: ds}
-        self.replace_user(user)
+        # Same transaction: the user also holds the spent budgets, do not overwrite a concurrent update
+        with _sqlite_connection(self._db_path, write=True) as conn:
+            user = self.get_user(username, conn)
+            user.datasets = user.datasets | {dataset_name: ds}
+            self.replace_user(user, conn)
 
     @override
     @db_span("db.del_dataset_to_user", table="admin-db")
     def del_dataset_to_user(self, username: str, dataset_name: str) -> None:
         ADMINDB_DELETE_COUNTER.add(1, {"operation": "del_dataset_to_user"})
-        user = self.get_user(username)
-        del user.datasets[dataset_name]
-        self.replace_user(user)
+        # Same transaction: the user also holds the spent budgets, do not overwrite a concurrent update
+        with _sqlite_connection(self._db_path, write=True) as conn:
+            user = self.get_user(username, conn)
+            del user.datasets[dataset_name]
+            self.replace_user(user, conn)
 
     @override
     @db_span("db.add_users_via_yaml", table="admin-db")

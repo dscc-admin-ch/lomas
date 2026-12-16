@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -147,3 +148,16 @@ def test_budget_is_not_charged_if_result_cannot_be_stored(db, job, monkeypatch):
 
     assert db.get_job(job.uid).failure()
     assert db.get_budget(USER, DATASET, BudgetDBKey.SPENT) == Budget.zero()
+
+
+def test_concurrent_updates_of_a_user_are_all_kept(db):
+    names = [f"DATASET_{i}" for i in range(20)]
+
+    with ThreadPoolExecutor(max_workers=10) as executor:
+        # list() to raise any exception of the threads
+        list(executor.map(lambda name: db.add_dataset_to_user(USER, name, INITIAL_BUDGET), names))
+    assert set(db.get_user(USER).datasets) == {DATASET, *names}
+
+    with ThreadPoolExecutor(max_workers=10) as executor:
+        list(executor.map(lambda name: db.del_dataset_to_user(USER, name), names))
+    assert set(db.get_user(USER).datasets) == {DATASET}

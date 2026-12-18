@@ -44,6 +44,14 @@ helm install lomas-sever lomas/lomas-server -f values.yaml
 
 5. The chart's post-installation notes will show the server and dashboard urls. You can continue to the [administration section](../administration/index.md) for how to administer your Lomas instance.
 
+## Admin database storage
+
+The server keeps its admin database (users, datasets, budgets and jobs) in SQLite files, on the volume configured at `server.pvc.db`.
+Choose a `storageClassName` backed by block storage (e.g. cloud provider disks, Ceph RBD, iSCSI), with the `ReadWriteOnce` access mode.
+
+Do not use a network file system (e.g. NFS, CephFS, SMB): SQLite relies on file locks and, in its WAL journal mode, on memory shared between processes, which network file systems do not provide reliably.
+The database could be corrupted. The server cannot detect this case and does not warn about it.
+
 ## Kubernetes Secret Management
 
 When deploying through the Helm chart, various secret values (e.g. credentials) are injected into Lomas containers at runtime.

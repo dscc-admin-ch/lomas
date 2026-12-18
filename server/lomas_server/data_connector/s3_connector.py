@@ -7,7 +7,6 @@ import pandas as pd
 import polars as pl
 from pydantic import computed_field
 
-from lomas_core.exceptions import InternalServerException
 from lomas_core.models.collections import DSS3Access
 from lomas_core.models.constants import DatasetFileType
 from lomas_server.data_connector.data_connector import DataConnector
@@ -80,17 +79,7 @@ class S3Connector(DataConnector):
         if self.df is not None:
             return self.df
 
-        match self.file_type:
-            case DatasetFileType.PARQUET:
-                self.df = self.lazy_to_pandas()
-            case DatasetFileType.CSV:
-                obj = self._client.get_object(Bucket=self.bucket, Key=self.key)
-                try:
-                    self.df = pd.read_csv(obj["Body"], dtype=self.dtypes, parse_dates=self.datetime_columns)
-                except Exception as err:
-                    raise InternalServerException(
-                        "Error reading csv at s3 path:" + f"{self.bucket}/{self.key}: {err}"
-                    ) from err
+        self.df = self.lazy_to_pandas()
         return self.df
 
     def get_polars_lf(self) -> pl.LazyFrame:

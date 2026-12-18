@@ -200,8 +200,17 @@ class DataConnector(BaseModel, ABC):
     def lazy_to_pandas(self) -> pd.DataFrame:
         """Load get_polars_lf() into a pandas dataframe with the dtypes of read_csv.
 
+        Pandas and polars thus see the same values, checked the same way.
+
+        Raises:
+            InternalServerException: If the file cannot be read or a value is invalid.
+
         Returns:
             pd.DataFrame: The pandas dataframe of the dataset.
         """
-        df = self.get_polars_lf().collect().to_pandas()
+        lf = self.get_polars_lf()
+        try:
+            df = lf.collect().to_pandas()
+        except Exception as err:
+            raise InternalServerException(f"Error reading dataset: {err}") from err
         return df.astype(self.dtypes)

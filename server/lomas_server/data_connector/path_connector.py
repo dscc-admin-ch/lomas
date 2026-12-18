@@ -5,7 +5,6 @@ import pandas as pd
 import polars as pl
 from pydantic import FilePath, HttpUrl
 
-from lomas_core.exceptions import InternalServerException
 from lomas_core.models.constants import DatasetFileType
 from lomas_server.data_connector.data_connector import DataConnector
 
@@ -46,20 +45,7 @@ class PathConnector(DataConnector):
         if self.df is not None:
             return self.df
 
-        match self.file_type:
-            case DatasetFileType.PARQUET:
-                self.df = self.lazy_to_pandas()
-            case DatasetFileType.CSV:
-                try:
-                    self.df = pd.read_csv(
-                        str(self.dataset_path),
-                        dtype=self.dtypes,
-                        parse_dates=self.datetime_columns,
-                    )
-                except Exception as err:
-                    raise InternalServerException(
-                        f"Error reading csv at http path:{self.dataset_path}: {err}",
-                    ) from err
+        self.df = self.lazy_to_pandas()
         return self.df
 
     def get_polars_lf(self) -> pl.LazyFrame:

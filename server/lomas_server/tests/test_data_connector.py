@@ -34,17 +34,20 @@ def fixture_covid_metadata() -> TableMetadata:
 
 @pytest.fixture(name="covid_reference")
 def fixture_covid_reference(covid_metadata: TableMetadata) -> pd.DataFrame:
-    """The dataset as read by the pandas reader."""
-    return PathConnector(metadata=covid_metadata, dataset_path=COVID_CSV).get_pandas_df()
+    """The dataset as read by pandas.read_csv, which the connectors must match."""
+    connector = PathConnector(metadata=covid_metadata, dataset_path=COVID_CSV)
+    return pd.read_csv(COVID_CSV, dtype=connector.dtypes, parse_dates=connector.datetime_columns)
 
 
 def test_csv_scan_matches_pandas(covid_metadata: TableMetadata, covid_reference: pd.DataFrame) -> None:
-    """The lazy csv scan gives the same frame as pandas.read_csv, "NA" included."""
-    lf = PathConnector(metadata=covid_metadata, dataset_path=COVID_CSV).get_polars_lf()
+    """The lazy csv scan gives the same frame as pandas.read_csv, "NA" included, in polars and in pandas."""
+    connector = PathConnector(metadata=covid_metadata, dataset_path=COVID_CSV)
+    lf = connector.get_polars_lf()
     assert isinstance(lf, pl.LazyFrame)
     df = lf.collect()
     assert df["subType"].null_count() > 0  # "NA" read as null, not as the string "NA"
     assert_frame_equal(df, pl.from_pandas(covid_reference))
+    pd.testing.assert_frame_equal(connector.get_pandas_df(), covid_reference)
 
 
 def test_csv_types_matched_by_name(
@@ -123,9 +126,11 @@ def test_csv_non_whole_integer_fails(tmp_path: Path, covid_metadata: TableMetada
     """A non whole number in an integer column fails, as in pandas, it is not truncated."""
     path = write_covid_csv(tmp_path / "frac.csv", "temporal", {0: "31.5"})
 
-    lf = PathConnector(metadata=covid_metadata, dataset_path=path).get_polars_lf()
+    connector = PathConnector(metadata=covid_metadata, dataset_path=path)
     with pytest.raises(pl.exceptions.InvalidOperationError):
-        lf.collect()
+        connector.get_polars_lf().collect()
+    with pytest.raises(InternalServerException, match="temporal"):
+        connector.get_pandas_df()
 
 
 def test_parquet_non_whole_integer_fails(
@@ -187,13 +192,15 @@ class TestS3Connector(TestSetupRootAPIEndpoint):
     """
 
     def test_s3_csv_scan_matches_pandas(self) -> None:
-        """The lazy scan of an S3 csv gives the same frame as the boto3 and pandas reader."""
+        """The lazy scan of an S3 csv gives the same frame as boto3 and pandas.read_csv."""
         connector = get_dataset_connector(
             self.config.database, "TINTIN_S3_TEST", self.config.private_db_credentials
         )
         assert isinstance(connector, S3Connector)
-        expected = pl.from_pandas(connector.get_pandas_df())
-        assert_frame_equal(connector.get_polars_lf().collect(), expected)
+        body = connector._client.get_object(Bucket=connector.bucket, Key=connector.key)["Body"]
+        expected = pd.read_csv(body, dtype=connector.dtypes, parse_dates=connector.datetime_columns)
+        assert_frame_equal(connector.get_polars_lf().collect(), pl.from_pandas(expected))
+        pd.testing.assert_frame_equal(connector.get_pandas_df(), expected)
 
 
 @pytest.mark.parametrize(

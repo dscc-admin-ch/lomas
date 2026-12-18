@@ -85,7 +85,8 @@ row_selector = flow(
     # build the dataframe
     map_(
         lambda df: st.dataframe(
-            df.drop("dsofuser", axis=1),  # drop unserializa:eable column (hidding it still spam errors)
+            # dsofuser is unserializable (hiding it still spams errors); ids are shown for the selected user.
+            df.drop(["dsofuser", "Uid", "IdP subject"], axis=1),
             on_select="rerun",
             selection_mode="single-row",
         )
@@ -105,6 +106,14 @@ selected_row: ResultE[pd.DataFrame] = flow(
     # extract the row (safeguarding user_df possible errors)
     bind(lambda idx: get_user_df().map(lambda df: df.iloc[idx])),
 )
+
+
+def show_user_ids(row: pd.Series) -> None:
+    sub = f"`{row['IdP subject']}`" if pd.notna(row["IdP subject"]) else "not linked yet"
+    st.markdown(f"**{row.Name}**: uid `{row.Uid}`, IdP subject {sub}")
+
+
+selected_row.map(show_user_ids)
 
 budget_editor = flow(
     selected_row,

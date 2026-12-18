@@ -126,7 +126,7 @@ markers = [
 
 [tool.ruff]
 line-length = 110
-exclude = ["*.ipynb", "*api_pb2*", "**/marimo/**"]
+exclude = ["*api_pb2*", "**/marimo/**"]
 force-exclude = true # also when files are passed explicitly (treefmt, pre-commit)
 
 [tool.ruff.lint]
@@ -175,7 +175,7 @@ ignore = [
   "PT011", # FIXME
   "RUF003"
 ]
-exclude = ["*.ipynb", "*api_pb2*", "**/**/marimo/**"]
+exclude = ["*api_pb2*", "**/**/marimo/**"]
 
 [tool.ruff.lint.isort]
 combine-as-imports = true

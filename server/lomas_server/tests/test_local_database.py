@@ -1,4 +1,6 @@
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from pathlib import Path
 
 import pytest
@@ -195,3 +197,20 @@ def test_failed_clean_load_keeps_the_collections(db, tmp_path):
 
     assert [user.id.name for user in db.users()] == [USER]
     assert [ds.dataset_name for ds in db.datasets()] == ["A"]
+
+
+def test_databases_use_wal(db, caplog):
+    for path in db._sqlite_paths_to_backup():  # pylint: disable=protected-access
+        with closing(sqlite3.connect(path)) as conn:
+            assert conn.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+    assert "WAL" not in caplog.text
+
+
+def test_warns_if_wal_cannot_be_enabled(tmp_path, monkeypatch, caplog):
+    # In-memory databases keep their journal mode, as on file systems without shared memory
+    connect = sqlite3.connect
+    monkeypatch.setattr(sqlite3, "connect", lambda path, **kwargs: connect(":memory:", **kwargs))
+
+    LocalAdminDatabase(tmp_path / "db")
+
+    assert caplog.text.count("Could not enable WAL journal mode") == 2

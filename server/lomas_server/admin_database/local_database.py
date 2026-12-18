@@ -132,7 +132,14 @@ class LocalAdminDatabase(AdminDatabase):
             with closing(sqlite3.connect(path, timeout=30, autocommit=True)) as conn:
                 # WAL lets readers work while a transaction writes. The journal mode is stored in the
                 # database file: setting it once is enough. It cannot be set within a transaction.
-                conn.execute("PRAGMA journal_mode=WAL")
+                (journal_mode,) = conn.execute("PRAGMA journal_mode=WAL").fetchone()
+            if journal_mode != "wal":
+                # sqlite does not fail but keeps the previous mode, e.g. if the file system cannot share memory
+                # between processes. Lomas still works, but readers wait for writers. This does not detect
+                # network file systems, where WAL is accepted but unsafe: see the deployment docs.
+                logger.warning(
+                    f"Could not enable WAL journal mode on {path}, using {journal_mode}: readers will wait for writers."
+                )
 
         with _sqlite_connection(self._db_path, write=True) as conn:
             conn.executescript(

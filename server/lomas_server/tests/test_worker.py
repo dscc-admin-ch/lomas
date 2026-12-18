@@ -127,5 +127,5 @@ def test_worker_timeout(testdb, config, headers):
         assert job_status(job.uid).success()
 
         # simulate late reply
-        with pytest.raises(httpx2.HTTPError, match=r"Client error.*"):
+        with pytest.raises(httpx2.HTTPError, match=r"400 Bad Request: .*not in progress anymore"):
             raise work(get_next_job=lambda *arg: Success(job)).failure()

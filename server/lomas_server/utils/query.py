@@ -20,12 +20,32 @@ def get_config() -> AdminConfig:
     return AdminConfig()
 
 
+def error_detail(response: httpx2.Response) -> str:
+    """Error message of a failed response: the lomas `message`, the FastAPI `detail`, or the raw body."""
+    try:
+        body = response.json()
+    except ValueError:
+        return response.text
+    if isinstance(body, dict):
+        return str(body.get("message", body.get("detail", body)))
+    return str(body)
+
+
 @safe
 def parse_if_ok(response: httpx2.Response) -> str | None:
     # Allow HTTP_204_NO_CONTENT
     if response.status_code == 204:
         return None
-    return response.raise_for_status().json()
+    try:
+        response.raise_for_status()
+    except httpx2.HTTPStatusError as e:
+        # Same exception type (callers check the status), with the server's message instead of a generic one.
+        raise httpx2.HTTPStatusError(
+            f"{response.status_code} {response.reason_phrase}: {error_detail(response)}",
+            request=e.request,
+            response=response,
+        ) from e
+    return response.json()
 
 
 def recover_if_410(e: Exception, default: Any = None) -> ResultE:

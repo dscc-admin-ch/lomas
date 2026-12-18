@@ -316,7 +316,7 @@ with st.form("Add user"):
     submit = st.form_submit_button()
 
 if submit:
-    # Checked here because the server's error detail is not shown (only the HTTP status).
+    # Also checked by the server, but here we can name the user holding the email.
     email_owners = get_user_df().map(lambda udf: dict(zip(udf.Email, udf.Name, strict=True))).value_or({})
     if au_username in list_users():
         st.warning(f"User {au_username} already in the database.")

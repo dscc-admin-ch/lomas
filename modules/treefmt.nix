@@ -33,9 +33,6 @@
             ];
           };
         };
-
-        # Notebook (.ipynb)
-        nbstripout.enable = true;
       };
 
       settings.formatter = {
@@ -54,11 +51,6 @@
 
         # helm template are (ofc) invalid yaml
         prettier.excludes = [ "deploy/charts/*" ];
-
-        nbstripout.options = [
-          "--keep-output"
-          "--drop-empty-cells"
-        ];
       };
     };
   };

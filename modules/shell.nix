@@ -16,18 +16,6 @@
               repo = "local";
               hooks = [
                 {
-                  id = "nbstripout";
-                  name = "nbstripout";
-                  entry = "${lib.getExe pkgs.nbstripout}";
-                  args = [
-                    "--keep-output"
-                    "--drop-empty-cells"
-                  ];
-                  files = "\\.ipynb$";
-                  language = "unsupported";
-                  stages = [ "pre-commit" ];
-                }
-                {
                   id = "nixfmt";
                   name = "nixfmt";
                   entry = "${lib.getExe pkgs.nixfmt}";

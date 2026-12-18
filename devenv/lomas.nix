@@ -139,9 +139,9 @@ in
       description = "OIDC client for grafana dashboard";
     };
 
-    client.jupyter.password = mkOption {
+    client.marimo.password = mkOption {
       type = types.nullOr types.str;
-      description = "Lomas Client's Jupyter password";
+      description = "Password of the marimo editor for the client notebooks (no password if null)";
     };
 
   };
@@ -227,30 +227,23 @@ in
           };
         };
 
-      scripts.run-jupyter =
+      scripts.run-marimo =
         let
-          # Build argon2 hashed password with jupyter static parameters
-          hashed_password_drv = pkgs.runCommand "jupyterHashedPassword" { } ''
-            echo -n ${cfg.client.jupyter.password} | ${pkgs.libargon2}/bin/argon2 lomasSalt -id -k 10240 -t 10 -p 8 -e > $out
-          '';
-          # jupyter format add a prefix to argon2 standard hash format
-          hashed_password = "argon2:${lib.trim (builtins.readFile hashed_password_drv)}";
-
           args = [
-            "--ServerApp.ip=0.0.0.0"
-            "--ServerApp.port=${config.ports.jupyter}"
-            "--ServerApp.allow_root=True"
-            "--ServerApp.open_browser=False"
-            "--ExtensionApp.open_browser=False"
-            "--IdentityProvider.token=''"
-            (lib.optionalString (
-              cfg.client.jupyter.password != null
-            ) "--PasswordIdentityProvider.hashed_password='${hashed_password}'")
+            "--host 0.0.0.0"
+            "--port ${config.ports.marimo}"
+            "--headless"
+            (
+              if cfg.client.marimo.password == null then
+                "--no-token"
+              else
+                "--token-password-file ${pkgs.writeText "marimoPassword" cfg.client.marimo.password}"
+            )
           ];
         in
         wrapScript {
-          pwd = "client";
-          exec = "jupyter notebook ${builtins.concatStringsSep " " args}";
+          pwd = "client/notebooks/marimo";
+          exec = "marimo edit ${builtins.concatStringsSep " " args}";
         };
     }
   ]);

@@ -5,6 +5,7 @@ scratch/*
 
 # Byte-compiled / optimized / packaging
 __pycache__/
+__marimo__/
 *.py[cod]
 *.egg-info/
 
@@ -32,3 +33,5 @@ devenv.local.nix
 # mkdocs
 site/
 .cache/
+# client notebooks exported for the docs, see run-notebooks
+docs/notebooks/html/

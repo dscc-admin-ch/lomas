@@ -13,7 +13,7 @@ Lomas is built on top of existing Python DP packages. Follow these steps to add 
    - c. The endpoints should have predefined default values `example_new_library`, `example_dummy_new_library` in `server/lomas_server/utils/query_examples.py`.
 4. Add tests in `server/lomas_server/tests/test_new_library.py` to test all functionnalities and options of the new library.
 5. Add the associated method in `lomas-client` library in `client/lomas_client/client.py`. In this case there should be `new_library_query` for queries on the private and on the dummy datasets and `estimate_new_library_cost` to estimate the cost of a query.
-6. Add a notebook `Demo_Client_Notebook_NewLibrary.ipynb` in `client/notebook/` to give example of the use of the library.
+6. Add a marimo notebook `Demo_Client_Notebook_NewLibrary.py` in `client/notebooks/marimo/` to give example of the use of the library. To show it in the docs, add a page of the same name embedding it in `docs/notebooks/`, as for the other notebooks. The docs build runs it and exports it to `docs/notebooks/html/` (not committed): locally, run `run-notebooks` with the services up before `build-docs-local`.
 
 ### External Loggers
 

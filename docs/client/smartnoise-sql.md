@@ -12,7 +12,7 @@ Users can submit SQL queries directly via the Lomas client package using the [sm
 
 !!! example
 
-    A worked example demonstrating how to use SmartNoise SQL through the Lomas client is available in [this notebook](../notebooks/Demo_Client_Notebook_Smartnoise-SQL.ipynb).
+    A worked example demonstrating how to use SmartNoise SQL through the Lomas client is available in [this notebook](../notebooks/Demo_Client_Notebook_Smartnoise-SQL.md).
 
 ## References
 

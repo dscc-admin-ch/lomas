@@ -10,7 +10,7 @@ Users can send DiffPrivLib queries directly via the Lomas client package with `c
 
 !!! example
 
-    A worked example demonstrating how to use DiffPrivLib through the Lomas client is available in [this notebook](../notebooks/Demo_Client_Notebook_DiffPrivLib.ipynb).
+    A worked example demonstrating how to use DiffPrivLib through the Lomas client is available in [this notebook](../notebooks/Demo_Client_Notebook_DiffPrivLib.md).
 
 ## References
 

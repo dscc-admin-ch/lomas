@@ -140,14 +140,15 @@ services:
     container_name: lomas_client
     command:
       [
-        "jupyter",
-        "notebook",
-        "--ip",
+        "marimo",
+        "edit",
+        "--host",
         "0.0.0.0",
-        "--no-browser",
-        "--allow-root",
         "--port",
         "${LOMAS_CLIENT_PORT}",
+        "--headless",
+        "--no-token",
+        "/code/client/notebooks/marimo",
       ]
     ports:
       - ${LOMAS_CLIENT_PORT}:${LOMAS_CLIENT_PORT}
@@ -156,7 +157,6 @@ services:
     volumes:
       - ../client/lomas_client/:/code/client/lomas_client
       - ../core/lomas_core/:/code/core/lomas_core
-      - ../client/configs/:/root/.jupyter/
       - ../client/notebooks/:/code/client/notebooks/
       - ./data/:/data/
     depends_on:

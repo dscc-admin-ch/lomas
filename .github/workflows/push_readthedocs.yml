@@ -22,8 +22,20 @@ jobs:
           name: lomas
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
+      - name: Install devenv.sh
+        run: nix profile add --inputs-from . nixpkgs#devenv
+
+      # Runs the notebooks embedded in the docs against the services, then builds
       - name: Build the doc
-        run: nix develop -c mkdocs build
+        run: devenv -P docs test
+
+      - name: Store logs
+        uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: docs-logs
+          path: logs/*
+          include-hidden-files: true
 
       - name: Set git credentials
         run: |

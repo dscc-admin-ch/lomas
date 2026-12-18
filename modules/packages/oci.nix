@@ -118,7 +118,7 @@
               ports.lomas.userApiService
               ports.lomas.adminApiService
               ports.streamlit
-              ports.jupyter
+              ports.marimo
             ] (lib.const { });
             Volumes = {
               "${workingDir}/collections" = { };

@@ -30,7 +30,7 @@ The `lomas-client` package provides some useful function allowing users to direc
 
 !!! example
 
-    A worked example demonstrating how to use OpenDP through the Lomas client is available in [this notebook](../notebooks/Demo_Client_Notebook_OpenDP_Polars.ipynb).
+    A worked example demonstrating how to use OpenDP through the Lomas client is available in [this notebook](../notebooks/Demo_Client_Notebook_OpenDP_Polars.md).
 
 ## References
 

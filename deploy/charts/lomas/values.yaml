@@ -71,6 +71,7 @@ server:
     worker_loop_max_delay: "5.0"
   pvc:
     db: # used for sqlite admin db
+      # Must be block storage, not a network file system (e.g. NFS): see the Kubernetes deployment docs.
       storageClassName: "" # is not set if empty string
       sizeLimit: 500Mi
       sizeRequest: 500Mi

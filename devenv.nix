@@ -106,9 +106,9 @@ in
       {
         src = builtins.path {
           name = "Titanic";
-          path = ./server/data/datasets/titanic.csv;
+          path = ./server/data/datasets/titanic.parquet;
         };
-        dst = "/data/titanic.csv";
+        dst = "/data/titanic.parquet";
       }
       {
         src = builtins.path {

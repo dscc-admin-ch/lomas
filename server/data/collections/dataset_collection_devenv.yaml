@@ -24,7 +24,7 @@ datasets:
     dataset_access:
       database_type: "S3_DB"
       bucket: "bucket"
-      key: "data/titanic.csv"
+      key: "data/titanic.parquet"
       endpoint_url: "http://localhost:3900"
       credentials_name: "garage"
     metadata_access:

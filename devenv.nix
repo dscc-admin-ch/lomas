@@ -179,6 +179,16 @@ in
       };
 
     };
+
+    # Builds the docs: the notebooks they embed run against the services, which
+    # `devenv -P docs test` starts before running enterTest.
+    docs.module = {
+      process.manager.implementation = "native";
+      enterTest = lib.mkForce ''
+        ${config.scripts.run-notebooks.exec}
+        ${config.scripts.build-docs.exec}
+      '';
+    };
   };
 
   process.manager.implementation = lib.mkDefault "process-compose";
@@ -341,7 +351,7 @@ in
   };
 
   scripts.run-notebooks = wrapScript {
-    exec = "python -m lomas_client.scripts.run_notebook -a -s -d";
+    exec = "python -m lomas_client.scripts.run_notebook --docs -s -d";
   };
 
   scripts.run-fastapi = wrapScript {

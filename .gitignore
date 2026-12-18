@@ -33,3 +33,5 @@ devenv.local.nix
 # mkdocs
 site/
 .cache/
+# client notebooks exported for the docs, see run-notebooks
+docs/notebooks/html/

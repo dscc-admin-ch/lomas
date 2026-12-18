@@ -13,7 +13,8 @@ except ImportError:
     pass
 
 NOTEBOOK_TIMEOUT = 60 * 5
-DOCS_HTML_DIR = Path(__file__).parent.joinpath("../../../docs/notebooks/html").resolve()
+DOCS_NOTEBOOKS_DIR = Path(__file__).parent.joinpath("../../../docs/notebooks").resolve()
+DOCS_HTML_DIR = DOCS_NOTEBOOKS_DIR / "html"
 
 
 def get_client_notebook_files() -> list[Path]:
@@ -23,6 +24,17 @@ def get_client_notebook_files() -> list[Path]:
     Assumes the file layout is the same as in the code repository.
     """
     return sorted(nb.resolve() for nb in Path(__file__).parent.glob("../../notebooks/marimo/*.py"))
+
+
+def get_docs_notebook_files() -> list[Path]:
+    """
+    Returns the client notebooks embedded in the docs (absolute paths).
+
+    Each page in ``docs/notebooks/`` embeds the notebook of the same name.
+    Assumes the file layout is the same as in the code repository.
+    """
+    notebooks = {nb.stem: nb for nb in get_client_notebook_files()}
+    return [notebooks[page.stem] for page in sorted(DOCS_NOTEBOOKS_DIR.glob("*.md"))]
 
 
 def run_notebook(notebook_file: Path, run_demo_setup: bool, save_output: bool = False) -> None:
@@ -97,6 +109,11 @@ if __name__ == "__main__":
         "--all", "-a", action="store_true", help="Run all notebooks. Ignores the --notebook option."
     )
     parser.add_argument(
+        "--docs",
+        action="store_true",
+        help="Run the notebooks embedded in the docs. Ignores the --notebook option.",
+    )
+    parser.add_argument(
         "--run_demo_setup",
         "-d",
         action="store_true",
@@ -111,8 +128,13 @@ if __name__ == "__main__":
 
     args = parser.parse_args()
 
-    # use the notebook given in argument otherwise discover all the client ones
-    notebooks = get_client_notebook_files() if args.all else [args.notebook]
+    # use the notebook given in argument otherwise discover the client ones
+    if args.all:
+        notebooks = get_client_notebook_files()
+    elif args.docs:
+        notebooks = get_docs_notebook_files()
+    else:
+        notebooks = [args.notebook]
 
     for file in notebooks:
         print(f"Running {file.name}.")

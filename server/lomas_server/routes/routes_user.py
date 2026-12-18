@@ -81,7 +81,7 @@ async def status_handler(
     job = admin_database.get_job(uid)
 
     # Check access rights
-    if job.requested_by != user_id.name:
+    if job.requested_by_uid != user_id.uid:
         raise UnauthorizedAccessException(f"User {user_id.name} does not have access to job with uid {uid}")
 
     if job.failure():
@@ -204,7 +204,7 @@ def get_initial_budget(
     admin_database = app.state.admin_database
 
     ensure_dataset_access(user_id, query_json.dataset_name, admin_database)
-    return admin_database.get_initial_budget(user_id.name, query_json.dataset_name)
+    return admin_database.get_initial_budget(user_id.uid, query_json.dataset_name)
 
 
 @router.post("/get_total_spent_budget", tags=["USER_BUDGET"])
@@ -241,7 +241,7 @@ def get_total_spent_budget(
 
     ensure_dataset_access(user_id, query_json.dataset_name, admin_database)
 
-    return admin_database.get_total_spent_budget(user_id.name, query_json.dataset_name)
+    return admin_database.get_total_spent_budget(user_id.uid, query_json.dataset_name)
 
 
 @router.post("/get_remaining_budget", tags=["USER_BUDGET"])
@@ -278,7 +278,7 @@ def get_remaining_budget(
 
     ensure_dataset_access(user_id, query_json.dataset_name, admin_database)
 
-    return admin_database.get_remaining_budget(user_id.name, query_json.dataset_name)
+    return admin_database.get_remaining_budget(user_id.uid, query_json.dataset_name)
 
 
 @router.post("/get_previous_queries", tags=["USER_BUDGET"])
@@ -313,8 +313,6 @@ def get_user_dataset_queries(
 
     ensure_dataset_access(user_id, query_json.dataset_name, app.state.admin_database)
 
-    previous_queries = app.state.admin_database.get_user_dataset_queries(
-        user_id.name, query_json.dataset_name
-    )
+    previous_queries = app.state.admin_database.get_user_dataset_queries(user_id.uid, query_json.dataset_name)
 
     return previous_queries

@@ -12,6 +12,8 @@ from lomas_server.utils.query import get_config, recover_if_410
 
 def main() -> None:
     """Main function for the streamlit lomas dashboard."""
+    # Wide: use the full screen width instead of a narrow centered column.
+    st.set_page_config(page_title="Lomas Dashboard", layout="wide")
     page = st.navigation(
         [
             st.Page(about, title="Home"),
@@ -36,8 +38,6 @@ def main() -> None:
 
 def about() -> None:
     """About page."""
-    st.set_page_config(page_title="Lomas Dashboard")
-
     st.title("Welcome!")
 
     st.header("Lomas Administration Dashboard")

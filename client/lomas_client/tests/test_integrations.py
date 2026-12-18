@@ -99,7 +99,8 @@ def test_oauth2(aria, dex_config) -> None:
 
     client = aria.as_client()
 
-    with pytest.raises(LomasAPIException, match=f"{UserNotFoundException(aria.user_name)!s}"):
+    # Not a lomas user: the error names the email, which an admin would have to add.
+    with pytest.raises(LomasAPIException, match=re.escape(f"{UserNotFoundException(aria.user_email)!s}")):
         client.get_dataset_metadata()
 
 
@@ -493,10 +494,12 @@ def test_backup():
                     # Check that the client query is saved in backup
                     if tables == {"archives"}:
                         row = conn.execute(
-                            "SELECT uid, user_name, dataset_name, status FROM archives;"
+                            "SELECT uid, user_uid, dataset_name, status FROM archives;"
                         ).fetchone()
 
-                        assert row[1] == user_name
+                        jack = config.database.get_user_by_name(user_name)
+                        assert jack is not None
+                        assert row[1] == str(jack.id.uid)
                         assert row[2] == "TITANIC"
                         assert row[3] == "complete"
 

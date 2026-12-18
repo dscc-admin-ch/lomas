@@ -88,14 +88,14 @@ class AdminDatabase(ABC):
     @abstractmethod
     def get_user_dataset_queries(
         self,
-        user_name: str,
+        user_uid: UUID,
         dataset_name: str,
     ) -> list[Job]:
         """
         Retrieves and return the queries already done by a user for a particular dataset.
 
         Args:
-            user_name (str): name of the user
+            user_uid (UUID): uid of the user
             dataset_name (str): name of the dataset
 
         Returns:
@@ -103,12 +103,12 @@ class AdminDatabase(ABC):
         """
 
     @abstractmethod
-    def get_user_queries(self, username: str) -> list[Job]:
+    def get_user_queries(self, user_uid: UUID) -> list[Job]:
         """
         Retrieves and return the queries already done by a user.
 
         Args:
-            user_name (str): name of the user
+            user_uid (UUID): uid of the user
 
         Returns:
             List[dict]: List of previous queries.
@@ -122,15 +122,40 @@ class AdminDatabase(ABC):
         """Get the list of all users."""
 
     @abstractmethod
-    def get_user(self, user_name: str, current_conn: sqlite3.Connection | None = None) -> User:
-        """Get a user given its name.
+    def get_user_by_name(self, user_name: str) -> User | None:
+        """Get a user given its name, None if there is none."""
+
+    @abstractmethod
+    def get_user(self, user_uid: UUID, current_conn: sqlite3.Connection | None = None) -> User:
+        """Get a user given its uid.
 
         Args:
-            user_name (str): The name of the user to get.
+            user_uid (UUID): The uid of the user to get.
             current_conn (sqlite3.Connection | None, optional): The sqlite3 connection context. Enables multiple calls can be made within the a single transaction. Defaults to None.
 
         Returns:
             User: The user.
+        """
+
+    @abstractmethod
+    def get_user_by_sub(self, sub: str) -> User | None:
+        """Get the user linked to this OIDC subject, None if there is none."""
+
+    @abstractmethod
+    def get_user_by_email(self, email: str) -> User | None:
+        """Get the user with this email, None if there is none."""
+
+    @abstractmethod
+    def link_sub(self, user_uid: UUID, sub: str) -> bool:
+        """Links an OIDC subject to a user that has none yet.
+
+        Args:
+            user_uid (UUID): The uid of the user.
+            sub (str): The OIDC subject.
+
+        Returns:
+            bool: True if linked. False if the user does not exist, already has a subject,
+                or the subject is linked to another user.
         """
 
     @abstractmethod
@@ -143,29 +168,29 @@ class AdminDatabase(ABC):
         """
 
     @abstractmethod
-    def add_dataset_to_user(self, username: str, dataset_name: str, initial_budget: Budget) -> None:
+    def add_dataset_to_user(self, user_uid: UUID, dataset_name: str, initial_budget: Budget) -> None:
         """Add a new dataset to an existing user.
 
         Args:
-            username (str): The name of the user to add a dataset to.
+            user_uid (UUID): The uid of the user to add a dataset to.
             dataset_name (str): The name of the dataset to add.
             initial_budget (Budget): The initial budget for that user and dataset.
         """
 
     @abstractmethod
-    def del_dataset_to_user(self, username: str, dataset_name: str) -> None:
+    def del_dataset_to_user(self, user_uid: UUID, dataset_name: str) -> None:
         """Delete a dataset from a user.
 
         Args:
-            username (str): The name of the user.
+            user_uid (UUID): The uid of the user.
             dataset_name (str): The dataset to remove.
         """
 
     @abstractmethod
     def add_users_via_yaml(
         self, yaml_file: Path | BinaryIO | SpooledTemporaryFile, clean: bool, overwrite: bool
-    ) -> None:
-        """Add a collection of users via a yaml file.
+    ) -> list[User]:
+        """Add a collection of users via a yaml file, returns them with their uid.
 
         Args:
             yaml_file (Path | BinaryIO | SpooledTemporaryFile): The file containting the user collection.
@@ -174,60 +199,60 @@ class AdminDatabase(ABC):
         """
 
     @abstractmethod
-    def put_user(self, user: User) -> None:
+    def put_user(self, user: User) -> User:
         """Add new user in users collection with default values for all fields.
 
         Args:
             user (User): user to be added
 
         Raises:
-            ValueError: If the username already exists.
+            KeyError: If the uid, name or email already exists.
 
         Returns:
-            None
+            User: The added user, with its uid.
         """
 
     @abstractmethod
-    def del_user(self, user_name: str) -> None:
+    def del_user(self, user_uid: UUID) -> None:
         """Deletes the user from the database.
 
         Args:
-            user_name (str): The user name.
+            user_uid (UUID): The user uid.
         """
 
     @abstractmethod
-    def does_user_exist(self, user_name: str) -> bool:
+    def does_user_exist(self, user_uid: UUID) -> bool:
         """
         Checks if user exist in the database.
 
         Args:
-            user_name (str): name of the user to check
+            user_uid (UUID): uid of the user to check
 
         Returns:
             bool: True if the user exists, False otherwise.
         """
 
     @abstractmethod
-    def is_user_admin(self, user_name: str) -> bool:
+    def is_user_admin(self, user_uid: UUID) -> bool:
         """
         Returns true if the user is an admin.
 
         Args:
-            user_name (str): name of the user
+            user_uid (UUID): uid of the user
 
         Returns:
             bool: True if the user is a lomas admin.
         """
 
     @abstractmethod
-    def has_user_access_to_dataset(self, user_name: str, dataset_name: str) -> bool:
+    def has_user_access_to_dataset(self, user_uid: UUID, dataset_name: str) -> bool:
         """
         Checks if a user may access a particular dataset.
 
         Wrapped by [user_must_exist][lomas_server.admin_database.admin_database.user_must_exist].
 
         Args:
-            user_name (str): name of the user
+            user_uid (UUID): uid of the user
             dataset_name (str): name of the dataset
 
         Returns:
@@ -235,12 +260,12 @@ class AdminDatabase(ABC):
         """
 
     @abstractmethod
-    def get_budget(self, user_name: str, dataset_name: str, parameter: BudgetDBKey) -> Budget:
+    def get_budget(self, user_uid: UUID, dataset_name: str, parameter: BudgetDBKey) -> Budget:
         """
         Get the specified budget by user on dataset.
 
         Args:
-            user_name (str): name of the user
+            user_uid (UUID): uid of the user
             dataset_name (str): name of the dataset
             parameter (str): Member of BudgetDBKey.
 
@@ -251,7 +276,7 @@ class AdminDatabase(ABC):
     @abstractmethod
     def set_budget(
         self,
-        user_name: str,
+        user_uid: UUID,
         dataset_name: str,
         parameter: BudgetDBKey,
         value: Budget,
@@ -259,60 +284,60 @@ class AdminDatabase(ABC):
         """Sets new budget value for user, dataset and given parameter.
 
         Args:
-            user_name (str): The user name.
+            user_uid (UUID): The user uid.
             dataset_name (str): The dataset name.
             parameter (BudgetDBKey): Member of BudgetDBKey
             value (Budget): The new budget value to set.
         """
 
-    def get_total_spent_budget(self, user_name: str, dataset_name: str) -> Budget:
+    def get_total_spent_budget(self, user_uid: UUID, dataset_name: str) -> Budget:
         """
         Get the total spent epsilon and delta spent by user on dataset.
 
         Wrapped by [user_must_have_access_to_dataset][lomas_server.admin_database.admin_database.user_must_have_access_to_dataset].
 
         Args:
-            user_name (str): name of the user
+            user_uid (UUID): uid of the user
             dataset_name (str): name of the dataset
 
         Returns:
             Budget: The first value of the list is the epsilon value,
                 the second value is the delta value.
         """
-        return self.get_budget(user_name, dataset_name, BudgetDBKey.SPENT)
+        return self.get_budget(user_uid, dataset_name, BudgetDBKey.SPENT)
 
-    def get_initial_budget(self, user_name: str, dataset_name: str) -> Budget:
+    def get_initial_budget(self, user_uid: UUID, dataset_name: str) -> Budget:
         """
         Get the initial epsilon and delta budget.
 
         Wrapped by [user_must_have_access_to_dataset][lomas_server.admin_database.admin_database.user_must_have_access_to_dataset].
 
         Args:
-            user_name (str): name of the user
+            user_uid (UUID): uid of the user
             dataset_name (str): name of the dataset
 
         Returns:
             Budget: The first value of the list is the epsilon value,
                 the second value is the delta value.
         """
-        return self.get_budget(user_name, dataset_name, BudgetDBKey.INITIAL)
+        return self.get_budget(user_uid, dataset_name, BudgetDBKey.INITIAL)
 
-    def get_remaining_budget(self, user_name: str, dataset_name: str) -> Budget:
+    def get_remaining_budget(self, user_uid: UUID, dataset_name: str) -> Budget:
         """
         Get the remaining epsilon and delta budget (initial - total spent).
 
         Wrapped by [user_must_have_access_to_dataset][lomas_server.admin_database.admin_database.user_must_have_access_to_dataset].
 
         Args:
-            user_name (str): name of the user
+            user_uid (UUID): uid of the user
             dataset_name (str): name of the dataset
 
         Returns:
             Budget: The first value of the list is the epsilon value,
                 the second value is the delta value.
         """
-        return self.get_initial_budget(user_name, dataset_name) - self.get_total_spent_budget(
-            user_name, dataset_name
+        return self.get_initial_budget(user_uid, dataset_name) - self.get_total_spent_budget(
+            user_uid, dataset_name
         )
 
     # Datasets

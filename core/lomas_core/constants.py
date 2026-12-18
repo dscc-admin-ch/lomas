@@ -1,4 +1,5 @@
 from enum import StrEnum
+from uuid import UUID
 
 # Server error messages
 INTERNAL_SERVER_ERROR = "Internal server error. Please contact the administrator of this service."
@@ -26,3 +27,7 @@ class Scopes(StrEnum):
 
 
 OIDC_LOMAS_CLIENT__CLIENT_ID = "lomas_client"
+
+# Fixed uids of the pseudo-users that are not in the admin database.
+BOOTSTRAP_USER_UID = UUID("00000000-0000-0000-0000-000000000001")
+WORKER_USER_UID = UUID("00000000-0000-0000-0000-000000000002")

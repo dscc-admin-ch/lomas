@@ -59,6 +59,9 @@ server:
       oidc_discovery_url: https://lomas-dex.example.com/.well-known/openid-configuration
       query_userinfo: true
       authentication_type: oidc
+      # Link a lomas user to its IdP account (`sub`) on first login, by verified email.
+      # Set to false if the IdP's email claims cannot be trusted; then set each user's `sub`.
+      link_by_verified_email: true
     clean_admin_database: false # careful!
     database_job_expiry_delay: "PT3M0S" # ISO 8601;
     s3Backup:

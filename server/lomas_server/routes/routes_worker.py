@@ -1,4 +1,5 @@
 from typing import Annotated
+from uuid import UUID
 
 from csvw_eo.metadata_structure import TableMetadata
 from fastapi import APIRouter, Depends, Request, Response, Security, status
@@ -65,14 +66,14 @@ async def get_next_pending(
     return next_pending
 
 
-@router.get("/users/{username}")
+@router.get("/users/{user_uid}")
 def get_user_w(
     request: Request,
     _: Annotated[UserId, Security(get_user_id_from_api_key)],
-    username: str,
+    user_uid: UUID,
 ) -> User:
     db: LocalAdminDatabase = request.app.state.admin_database
-    return db.get_user(username)
+    return db.get_user(user_uid)
 
 
 ### 'Proxy' api functions TODO: better
@@ -83,7 +84,7 @@ def get_remaining_budget_w(
     query_json: LomasRequestModel,
 ) -> Budget:
     app = request.app
-    return app.state.admin_database.get_remaining_budget(user_id.name, query_json.dataset_name)
+    return app.state.admin_database.get_remaining_budget(user_id.uid, query_json.dataset_name)
 
 
 @router.get("/dataset/{dataset_name}/metadata")

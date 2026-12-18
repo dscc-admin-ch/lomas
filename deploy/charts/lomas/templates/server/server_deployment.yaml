@@ -108,6 +108,10 @@ spec:
             value: "{{ .Values.server.runtime_args.authenticator.oidc_discovery_url }}"
           - name: LOMAS_SERVER_AUTHENTICATOR__QUERY_USERINFO
             value: "{{ .Values.server.runtime_args.authenticator.query_userinfo }}"
+          {{- if hasKey .Values.server.runtime_args.authenticator "link_by_verified_email" }}
+          - name: LOMAS_SERVER_AUTHENTICATOR__LINK_BY_VERIFIED_EMAIL
+            value: "{{ .Values.server.runtime_args.authenticator.link_by_verified_email }}"
+          {{- end }}
           {{- range $i, $credSecretName := (include "lomas.server.private-db-credentials-secrets" $) | fromYamlArray }}
           - name: LOMAS_SERVER_PRIVATE_DB_CREDENTIALS__{{ $i }}
             valueFrom:

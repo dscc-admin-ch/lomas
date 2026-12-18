@@ -209,7 +209,9 @@ class Job(ResponseModel):
     uid: UUID = Field(default_factory=uuid4)
     """Job unique identifier."""
     requested_by: str
-    """Name of the user that requested this job."""
+    """Name of the user that requested this job, at request time."""
+    requested_by_uid: UUID
+    """Uid of the user that requested this job."""
     dataset_name: str
     """Name of the dataset targetted by this job."""
     status: JobResultStatus = JobResultStatus.INCOMPLETE

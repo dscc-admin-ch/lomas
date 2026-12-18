@@ -8,13 +8,6 @@ RANDOM_STRINGS = list(string.ascii_lowercase + string.ascii_uppercase + string.d
 NUMERICAL_DTYPES = ["int16", "int32", "int64", "float16", "float32", "float64"]
 
 
-class OIDCClaims(StrEnum):
-    """OIDC claim names, also used as claim names in JWT token."""
-
-    USER_NAME = "name"
-    USER_EMAIL = "email"
-
-
 # DP Libraries
 # -----------------------------------------------------------------------------
 

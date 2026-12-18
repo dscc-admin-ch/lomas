@@ -117,14 +117,14 @@ class LocalAdminDatabase(AdminDatabase):
                 """
                 CREATE TABLE IF NOT EXISTS jobs (
                     uid TEXT PRIMARY KEY,
-                    user_name TEXT NOT NULL,
+                    user_uid TEXT NOT NULL,
                     dataset_name TEXT NOT NULL,
                     status TEXT NOT NULL,
                     created_at TEXT NOT NULL,
                     started_at TEXT,
                     job_json TEXT NOT NULL
                 );
-                CREATE INDEX IF NOT EXISTS idx_job_user_name ON jobs(user_name);
+                CREATE INDEX IF NOT EXISTS idx_job_user_uid ON jobs(user_uid);
                 CREATE INDEX IF NOT EXISTS idx_status ON jobs(status);
 
                 """
@@ -167,8 +167,10 @@ class LocalAdminDatabase(AdminDatabase):
                 # User table
                 """
                 CREATE TABLE IF NOT EXISTS users (
-                    user_name TEXT PRIMARY KEY,
-                    email TEXT NOT NULL,
+                    uid TEXT PRIMARY KEY,
+                    user_name TEXT NOT NULL UNIQUE,
+                    email TEXT NOT NULL UNIQUE,
+                    sub TEXT UNIQUE,
                     may_query INTEGER NOT NULL,
                     admin INTEGER NOT NULL,
                     user_json TEXT NOT NULL
@@ -198,15 +200,15 @@ class LocalAdminDatabase(AdminDatabase):
                 """
                 CREATE TABLE IF NOT EXISTS archives (
                     uid TEXT PRIMARY KEY,
-                    user_name TEXT NOT NULL,
+                    user_uid TEXT NOT NULL,
                     dataset_name TEXT NOT NULL,
                     status TEXT NOT NULL,
                     archived_at TEXT,
                     job_json TEXT NOT NULL
                 );
-                CREATE INDEX IF NOT EXISTS idx_job_user_name ON archives(user_name);
+                CREATE INDEX IF NOT EXISTS idx_job_user_uid ON archives(user_uid);
                 CREATE INDEX IF NOT EXISTS idx_job_dataset_name ON archives(dataset_name);
-                CREATE INDEX IF NOT EXISTS idx_jobs_user_dataset ON archives(user_name, dataset_name);
+                CREATE INDEX IF NOT EXISTS idx_jobs_user_dataset ON archives(user_uid, dataset_name);
                 """
             )
 
@@ -308,13 +310,13 @@ class LocalAdminDatabase(AdminDatabase):
                 conn.execute(
                     """
                     INSERT INTO jobs
-                        (uid, user_name, dataset_name, status, created_at, started_at, job_json)
+                        (uid, user_uid, dataset_name, status, created_at, started_at, job_json)
                     VALUES
                         (?, ?, ?, ?, unixepoch('now'), NULL, ?)
                     """,
                     (
                         str(job.uid),
-                        job.requested_by,
+                        str(job.requested_by_uid),
                         job.dataset_name,
                         JobStatus.PENDING,
                         job.model_dump_json(),
@@ -365,11 +367,11 @@ class LocalAdminDatabase(AdminDatabase):
             with _sqlite_connection(self._archives_db_path) as conn:
                 conn.execute(
                     "INSERT OR REPLACE INTO archives "
-                    "(uid, user_name, dataset_name, status, archived_at, job_json) "
+                    "(uid, user_uid, dataset_name, status, archived_at, job_json) "
                     "VALUES (?, ?, ?, ?, 'now', ?)",
                     (
                         str(job.uid),
-                        job.requested_by,
+                        str(job.requested_by_uid),
                         job.dataset_name,
                         job.status,
                         job.model_dump_json(),
@@ -378,11 +380,11 @@ class LocalAdminDatabase(AdminDatabase):
 
     @override
     @db_span("db.get_user_queries", table="admin-db")
-    def get_user_queries(self, username: str) -> list[Job]:
+    def get_user_queries(self, user_uid: UUID) -> list[Job]:
         ADMINDB_QUERY_COUNTER.add(1, {"operation": "get_user_queries"})
         with _sqlite_connection(self._archives_db_path) as conn:
             rows = conn.execute(
-                "SELECT job_json FROM archives WHERE user_name = ? ORDER BY archived_at", (username,)
+                "SELECT job_json FROM archives WHERE user_uid = ? ORDER BY archived_at", (str(user_uid),)
             ).fetchall()
 
         return [Job.model_validate_json(row[0]) for row in rows]
@@ -391,15 +393,15 @@ class LocalAdminDatabase(AdminDatabase):
     @db_span("db.get_user_dataset_queries", table="admin-db")
     def get_user_dataset_queries(
         self,
-        user_name: str,
+        user_uid: UUID,
         dataset_name: str,
     ) -> list[Job]:
         ADMINDB_QUERY_COUNTER.add(1, {"operation": "get_user_dataset_queries"})
 
         with _sqlite_connection(self._archives_db_path) as conn:
             rows = conn.execute(
-                "SELECT job_json FROM archives WHERE user_name = ? AND dataset_name = ? ORDER BY archived_at",
-                (user_name, dataset_name),
+                "SELECT job_json FROM archives WHERE user_uid = ? AND dataset_name = ? ORDER BY archived_at",
+                (str(user_uid), dataset_name),
             ).fetchall()
 
         return [Job.model_validate_json(row[0]) for row in rows]
@@ -410,42 +412,50 @@ class LocalAdminDatabase(AdminDatabase):
     def load_users_collection(self, users: list[User], overwrite: bool) -> None:
         """Loads the list of Users into the database.
 
-        Set overwrite to true to ignore existing users and overwrite
+        Set overwrite to true to replace existing users with the same name. A replaced user keeps
+        its uid (and so its jobs and archives) and its OIDC subject, unless the new entry sets them.
         """
         with _sqlite_connection(self._db_path) as conn:
-            if overwrite:
-                for user in users:
+            for user in users:
+                if overwrite:
+                    row = conn.execute(
+                        "SELECT uid, sub FROM users WHERE user_name = ?", (user.id.name,)
+                    ).fetchone()
+                    if row is not None:
+                        if "uid" not in user.id.model_fields_set:
+                            user.id.uid = UUID(row[0])
+                        if "sub" not in user.id.model_fields_set:
+                            user.id.sub = row[1]
+                # Overwrite updates the row with the same uid. Not "INSERT OR REPLACE": it would also
+                # silently delete another user holding the same name or email.
+                on_conflict = (
+                    " ON CONFLICT(uid) DO UPDATE SET"
+                    " user_name = excluded.user_name, email = excluded.email, sub = excluded.sub,"
+                    " may_query = excluded.may_query, admin = excluded.admin, user_json = excluded.user_json"
+                    if overwrite
+                    else ""
+                )
+                try:
                     conn.execute(
-                        "INSERT OR REPLACE INTO users "
-                        "(user_name, email, may_query, admin, user_json) "
-                        "VALUES (?, ?, ?, ?, ?)",
+                        "INSERT INTO users "
+                        "(uid, user_name, email, sub, may_query, admin, user_json) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)" + on_conflict,
                         (
+                            str(user.id.uid),
                             user.id.name,
                             user.id.email,
+                            user.id.sub,
                             int(user.may_query),
                             int(user.admin),
                             user.model_dump_json(),
                         ),
                     )
-            else:
-                for user in users:
-                    try:
-                        conn.execute(
-                            "INSERT INTO users "
-                            "(user_name, email, may_query, admin, user_json) "
-                            "VALUES (?, ?, ?, ?, ?)",
-                            (
-                                user.id.name,
-                                user.id.email,
-                                int(user.may_query),
-                                int(user.admin),
-                                user.model_dump_json(),
-                            ),
-                        )
-                    except sqlite3.IntegrityError as e:
-                        # Because we are in the same context, all previous inserts will be rolled back
-                        ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
-                        raise KeyError(f"User with name {user.id.name} already exists.") from e
+                except sqlite3.IntegrityError as e:
+                    # Because we are in the same context, all previous inserts will be rolled back
+                    ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
+                    raise KeyError(
+                        f"User with uid {user.id.uid}, name {user.id.name} or email {user.id.email} (or the same OIDC subject) already exists."
+                    ) from e
 
     @override
     @db_span("db.users", table="admin-db")
@@ -457,53 +467,115 @@ class LocalAdminDatabase(AdminDatabase):
 
     @override
     @db_span("db.get_user", table="admin-db")
-    def get_user(self, user_name: str, current_conn: sqlite3.Connection | None = None) -> User:
+    def get_user(self, user_uid: UUID, current_conn: sqlite3.Connection | None = None) -> User:
         ADMINDB_QUERY_COUNTER.add(1, {"operation": "get_user"})
         with _sqlite_connection(self._db_path) if current_conn is None else nullcontext(current_conn) as conn:
-            row = conn.execute("SELECT user_json FROM users WHERE user_name = ?", (user_name,)).fetchone()
+            row = conn.execute("SELECT user_json FROM users WHERE uid = ?", (str(user_uid),)).fetchone()
 
             if row is None:
                 ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
-                raise KeyError(f"No user with name {user_name}.")
+                raise KeyError(f"No user with uid {user_uid}.")
 
             return User.model_validate_json(row[0])
+
+    @override
+    @db_span("db.get_user_by_name", table="admin-db")
+    def get_user_by_name(self, user_name: str) -> User | None:
+        ADMINDB_QUERY_COUNTER.add(1, {"operation": "get_user_by_name"})
+        with _sqlite_connection(self._db_path) as conn:
+            row = conn.execute("SELECT user_json FROM users WHERE user_name = ?", (user_name,)).fetchone()
+        return None if row is None else User.model_validate_json(row[0])
+
+    @override
+    @db_span("db.get_user_by_sub", table="admin-db")
+    def get_user_by_sub(self, sub: str) -> User | None:
+        ADMINDB_QUERY_COUNTER.add(1, {"operation": "get_user_by_sub"})
+        with _sqlite_connection(self._db_path) as conn:
+            row = conn.execute("SELECT user_json FROM users WHERE sub = ?", (sub,)).fetchone()
+        return None if row is None else User.model_validate_json(row[0])
+
+    @override
+    @db_span("db.get_user_by_email", table="admin-db")
+    def get_user_by_email(self, email: str) -> User | None:
+        ADMINDB_QUERY_COUNTER.add(1, {"operation": "get_user_by_email"})
+        with _sqlite_connection(self._db_path) as conn:
+            row = conn.execute("SELECT user_json FROM users WHERE email = ?", (email,)).fetchone()
+        return None if row is None else User.model_validate_json(row[0])
+
+    @override
+    @db_span("db.link_sub", table="admin-db")
+    def link_sub(self, user_uid: UUID, sub: str) -> bool:
+        ADMINDB_INSERT_COUNTER.add(1, {"operation": "link_sub"})
+        with _sqlite_connection(self._db_path) as conn:
+            row = conn.execute("SELECT user_json FROM users WHERE uid = ?", (str(user_uid),)).fetchone()
+            if row is None:
+                return False
+            user = User.model_validate_json(row[0])
+            user.id.sub = sub
+            try:
+                # One statement, so a user that already has a subject is never re-linked.
+                cursor = conn.execute(
+                    "UPDATE users SET sub = ?, user_json = ? WHERE uid = ? AND sub IS NULL",
+                    (sub, user.model_dump_json(), str(user_uid)),
+                )
+            except sqlite3.IntegrityError:
+                # The subject is already linked to another user.
+                ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
+                return False
+            return cursor.rowcount == 1
 
     @override
     @db_span("db.replace_user", table="admin-db")
     def replace_user(self, user: User, current_conn: sqlite3.Connection | None = None) -> None:
         ADMINDB_INSERT_COUNTER.add(1, {"operation": "replace_user"})
         with _sqlite_connection(self._db_path) if current_conn is None else nullcontext(current_conn) as conn:
-            cursor = conn.execute(
-                """
-                UPDATE users
-                SET
-                    email = ?,
-                    may_query = ?,
-                    admin = ?,
-                    user_json = ?
-                WHERE user_name = ?;
-                """,
-                (user.id.email, user.may_query, user.admin, user.model_dump_json(), user.id.name),
-            )
+            try:
+                cursor = conn.execute(
+                    """
+                    UPDATE users
+                    SET
+                        user_name = ?,
+                        email = ?,
+                        sub = ?,
+                        may_query = ?,
+                        admin = ?,
+                        user_json = ?
+                    WHERE uid = ?;
+                    """,
+                    (
+                        user.id.name,
+                        user.id.email,
+                        user.id.sub,
+                        user.may_query,
+                        user.admin,
+                        user.model_dump_json(),
+                        str(user.id.uid),
+                    ),
+                )
+            except sqlite3.IntegrityError as e:
+                ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
+                raise KeyError(
+                    f"Another user has name {user.id.name} or email {user.id.email} (or the same OIDC subject)."
+                ) from e
 
             if cursor.rowcount == 0:
                 ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
-                raise KeyError(f"No user with name {user.id.name}")
+                raise KeyError(f"No user with uid {user.id.uid}")
 
     @override
     @db_span("db.add_dataset_to_user", table="admin-db")
-    def add_dataset_to_user(self, username: str, dataset_name: str, initial_budget: Budget) -> None:
+    def add_dataset_to_user(self, user_uid: UUID, dataset_name: str, initial_budget: Budget) -> None:
         ADMINDB_INSERT_COUNTER.add(1, {"operation": "add_dataset_to_user"})
-        user = self.get_user(username)
+        user = self.get_user(user_uid)
         ds = DatasetOfUser(dataset_name=dataset_name, initial_budget=initial_budget)
         user.datasets = user.datasets | {dataset_name: ds}
         self.replace_user(user)
 
     @override
     @db_span("db.del_dataset_to_user", table="admin-db")
-    def del_dataset_to_user(self, username: str, dataset_name: str) -> None:
+    def del_dataset_to_user(self, user_uid: UUID, dataset_name: str) -> None:
         ADMINDB_DELETE_COUNTER.add(1, {"operation": "del_dataset_to_user"})
-        user = self.get_user(username)
+        user = self.get_user(user_uid)
         del user.datasets[dataset_name]
         self.replace_user(user)
 
@@ -511,7 +583,7 @@ class LocalAdminDatabase(AdminDatabase):
     @db_span("db.add_users_via_yaml", table="admin-db")
     def add_users_via_yaml(
         self, yaml_file: Path | BinaryIO | SpooledTemporaryFile, clean: bool, overwrite: bool
-    ) -> None:
+    ) -> list[User]:
         """Add all users from yaml file to the user collection.
 
         Args:
@@ -527,7 +599,7 @@ class LocalAdminDatabase(AdminDatabase):
             KeyError: Stops and raises if any of the users already exists.
 
         Returns:
-            None
+            list[User]: The users added, with their uid.
         """
         if clean:
             self.drop_collection(TK.USERS)
@@ -543,20 +615,21 @@ class LocalAdminDatabase(AdminDatabase):
         ADMINDB_INSERT_COUNTER.add(len(user_list), {"operation": "add_users_via_yaml"})
 
         self.load_users_collection(user_list, overwrite=overwrite)
+        return user_list
 
     @override
     @db_span("db.put_user", table="admin-db")
-    def put_user(self, user: User) -> None:
+    def put_user(self, user: User) -> User:
         """Add new user in users collection with default values for all fields.
 
         Args:
             user (User): user to be added
 
         Raises:
-            ValueError: If the username already exists.
+            KeyError: If the uid, name or email already exists.
 
         Returns:
-            None
+            User: The added user, with its uid.
         """
         ADMINDB_INSERT_COUNTER.add(1, {"operation": "put_user"})
 
@@ -564,63 +637,74 @@ class LocalAdminDatabase(AdminDatabase):
             try:
                 conn.execute(
                     """
-                    INSERT into users (user_name, email, may_query, admin, user_json)
-                    VALUES (?, ?, ?, ?, ?)
+                    INSERT into users (uid, user_name, email, sub, may_query, admin, user_json)
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
-                    (user.id.name, user.id.email, user.may_query, user.admin, user.model_dump_json()),
+                    (
+                        str(user.id.uid),
+                        user.id.name,
+                        user.id.email,
+                        user.id.sub,
+                        user.may_query,
+                        user.admin,
+                        user.model_dump_json(),
+                    ),
                 )
             except sqlite3.IntegrityError as e:
                 ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
-                raise KeyError(f"User with name {user.id.name} already exists.") from e
+                raise KeyError(
+                    f"User with uid {user.id.uid}, name {user.id.name} or email {user.id.email} (or the same OIDC subject) already exists."
+                ) from e
+        return user
 
     @override
     @db_span("db.del_user", table="admin-db")
-    def del_user(self, user_name: str) -> None:
+    def del_user(self, user_uid: UUID) -> None:
         ADMINDB_DELETE_COUNTER.add(1, {"operation": "del_user"})
         with _sqlite_connection(self._db_path) as conn:
-            conn.execute("DELETE FROM users WHERE user_name = ?", (user_name,))
+            conn.execute("DELETE FROM users WHERE uid = ?", (str(user_uid),))
 
     @override
     @db_span("db.does_user_exist", table="admin-db")
-    def does_user_exist(self, user_name: str) -> bool:
+    def does_user_exist(self, user_uid: UUID) -> bool:
         ADMINDB_QUERY_COUNTER.add(1, {"operation": "does_user_exist"})
         with _sqlite_connection(self._db_path) as conn:
-            row = conn.execute("SELECT 1 FROM users WHERE user_name = ?", (user_name,)).fetchone()
+            row = conn.execute("SELECT 1 FROM users WHERE uid = ?", (str(user_uid),)).fetchone()
 
             return row is not None
 
     @override
     @db_span("db.is_user_admin", table="admin-db")
-    def is_user_admin(self, user_name: str) -> bool:
+    def is_user_admin(self, user_uid: UUID) -> bool:
         ADMINDB_QUERY_COUNTER.add(1, {"operation": "is_user_admin"})
         with _sqlite_connection(self._db_path) as conn:
-            row = conn.execute("SELECT admin FROM users WHERE user_name = ?", (user_name,)).fetchone()
+            row = conn.execute("SELECT admin FROM users WHERE uid = ?", (str(user_uid),)).fetchone()
 
             if row is None:
                 ADMINDB_ERROR_COUNTER.add(1, {"operation": "user_key_error"})
-                raise KeyError(f"No user with name {user_name}")
+                raise KeyError(f"No user with uid {user_uid}")
 
             return bool(row[0])
 
     @override
     @db_span("db.has_user_access_to_dataset", table="admin-db")
-    def has_user_access_to_dataset(self, user_name: str, dataset_name: str) -> bool:
+    def has_user_access_to_dataset(self, user_uid: UUID, dataset_name: str) -> bool:
         ADMINDB_QUERY_COUNTER.add(1, {"operation": "has_user_access_to_dataset"})
-        user = self.get_user(user_name)
+        user = self.get_user(user_uid)
         return dataset_name in user.datasets
 
     @override
     @db_span("db.get_budget", table="admin-db")
-    def get_budget(self, user_name: str, dataset_name: str, parameter: BudgetDBKey) -> Budget:
+    def get_budget(self, user_uid: UUID, dataset_name: str, parameter: BudgetDBKey) -> Budget:
         ADMINDB_QUERY_COUNTER.add(1, {"operation": "get_budget"})
-        user = self.get_user(user_name)
+        user = self.get_user(user_uid)
         return getattr(user.datasets[dataset_name], parameter)
 
     @override
     @db_span("db.set_budget", table="admin-db")
     def set_budget(
         self,
-        user_name: str,
+        user_uid: UUID,
         dataset_name: str,
         parameter: BudgetDBKey,
         value: Budget,
@@ -628,7 +712,7 @@ class LocalAdminDatabase(AdminDatabase):
         ADMINDB_INSERT_COUNTER.add(1, {"operation": "set_budget"})
         with self.get_db_conn() as conn:
             try:
-                user = self.get_user(user_name, conn)
+                user = self.get_user(user_uid, conn)
                 setattr(user.datasets[dataset_name], parameter, value)
                 self.replace_user(user, conn)
             except Exception as exc:  # pylint: disable=broad-exception-caught

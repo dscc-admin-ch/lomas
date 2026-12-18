@@ -7,7 +7,6 @@ import pandas as pd
 import streamlit as st
 import yaml
 from returns.converters import maybe_to_result
-from returns.iterables import Fold
 from returns.maybe import Maybe, Some
 from returns.pipeline import flow
 from returns.pointfree import alt, bind, bind_result, lash, map_
@@ -15,7 +14,12 @@ from returns.result import Failure, ResultE, Success
 
 from lomas_core.models.collections import User, UserCollection, UserId
 from lomas_core.models.constants import PrivateDatabaseType
-from lomas_core.models.requests import LomasBudgetRequest, LomasRequestModel
+from lomas_core.models.requests import (
+    LomasBudgetRequest,
+    LomasRequestModel,
+    RenameUserRequest,
+    SetUserSubRequest,
+)
 from lomas_core.models.responses import Budget
 from lomas_server.admin_database.constants import TopDBKey as TK
 from lomas_server.administration.dashboard.utils import (
@@ -81,7 +85,8 @@ row_selector = flow(
     # build the dataframe
     map_(
         lambda df: st.dataframe(
-            df.drop("dsofuser", axis=1),  # drop unserializa:eable column (hidding it still spam errors)
+            # dsofuser is unserializable (hiding it still spams errors); ids are shown for the selected user.
+            df.drop(["dsofuser", "Uid", "IdP subject"], axis=1),
             on_select="rerun",
             selection_mode="single-row",
         )
@@ -101,6 +106,14 @@ selected_row: ResultE[pd.DataFrame] = flow(
     # extract the row (safeguarding user_df possible errors)
     bind(lambda idx: get_user_df().map(lambda df: df.iloc[idx])),
 )
+
+
+def show_user_ids(row: pd.Series) -> None:
+    sub = f"`{row['IdP subject']}`" if pd.notna(row["IdP subject"]) else "not linked yet"
+    st.markdown(f"**{row.Name}**: uid `{row.Uid}`, IdP subject {sub}")
+
+
+selected_row.map(show_user_ids)
 
 budget_editor = flow(
     selected_row,
@@ -140,6 +153,7 @@ budget_editor = flow(
 
 def update_budget(row: ResultE[pd.DataFrame], edited_row: pd.DataFrame) -> None:
     user_select = row.Name
+    user_uid = row.Uid
 
     initial_dsofuser = row.dsofuser.copy()
     initial_dsofuser.initial_budget = initial_dsofuser.initial_budget.apply(Budget.model_validate)
@@ -156,7 +170,7 @@ def update_budget(row: ResultE[pd.DataFrame], edited_row: pd.DataFrame) -> None:
                 delta=new_val.initial_budget.delta,
             )
             query_lomas_auth(
-                f"/users/{user_select}/dataset/budget",
+                f"/users/{user_uid}/dataset/budget",
                 httpx2.patch,
                 json=budgetReq.model_dump(),
             )
@@ -185,7 +199,7 @@ def ds_multi_select(row: ResultE[pd.DataFrame], datasets_list: list[str]) -> Non
     if submit:
         for selected in ds_multi_select_pill:
             query_lomas_auth(
-                f"/users/{user_select}/dataset",
+                f"/users/{row.Uid}/dataset",
                 httpx2.patch,
                 json=LomasRequestModel(dataset_name=selected).model_dump(),
             )
@@ -201,9 +215,8 @@ ds_user_editor = get_datasets().apply(update_user_ds_from_row)
 
 
 def prev_query_btn(row: ResultE[pd.DataFrame]) -> ResultE[httpx2.Response]:
-    user_select = row.Name
     if st.button("Previous queries"):
-        return query_lomas_auth(f"/users/{user_select}/archive", httpx2.get)
+        return query_lomas_auth(f"/users/{row.Uid}/archive", httpx2.get)
     return Failure(None)
 
 
@@ -214,19 +227,66 @@ flow(
 )
 
 
-def add_lomas_user(new_user: User) -> ResultE:
-    add_lomas_user_res: ResultE = query_lomas_auth("/users", httpx2.post, json=new_user.model_dump())
+def rename_user_form(row: pd.Series) -> None:
+    with st.form("Rename user"):
+        new_name = st.text_input(f"Rename {row.Name}", key="rename_user_input")
+        submit = st.form_submit_button("Rename")
 
-    add_dex_user_res: ResultE = call_if_dex(  # We keep the Maybe so that we only add dex user if DexConfig
-        partial(
-            add_dex_user,
-            user_name=new_user.id.name,
-            user_email=new_user.id.email,
-            user_password=new_user.id.client_secret,
+    if submit and new_name:
+        match query_lomas_auth(
+            f"/users/{row.Uid}", httpx2.patch, json=RenameUserRequest(name=new_name).model_dump()
+        ):
+            case Success(_):
+                st.success(f"{row.Name} renamed to {new_name}.")
+            case Failure(e):
+                st.error(f"Failed to rename {row.Name}: {e}")
+
+
+def set_user_sub_form(row: pd.Series) -> None:
+    # Links the user by hand, e.g. when linking by verified email is disabled.
+    with st.form("Set IdP subject"):
+        new_sub = st.text_input(f"IdP subject (sub) of {row.Name}", key="set_user_sub_input")
+        submit = st.form_submit_button("Set IdP subject")
+
+    if submit and new_sub:
+        match query_lomas_auth(
+            f"/users/{row.Uid}/sub", httpx2.put, json=SetUserSubRequest(sub=new_sub).model_dump()
+        ):
+            case Success(_):
+                st.success(f"{row.Name} linked to IdP subject {new_sub}.")
+            case Failure(e):
+                st.error(f"Failed to link {row.Name}: {e}")
+
+
+def unlink_user_btn(row: pd.Series) -> None:
+    # A linked user can be unlinked, e.g. after an IdP change: it is linked again on next login.
+    if pd.isna(row["IdP subject"]):
+        return
+    if st.button("Unlink IdP account", key="btn_unlink_user"):
+        match query_lomas_auth(f"/users/{row.Uid}/sub", httpx2.delete):
+            case Success(_):
+                st.success(f"{row.Name} unlinked, linked again on next login.")
+            case Failure(e):
+                st.error(f"Failed to unlink {row.Name}: {e}")
+
+
+selected_row.map(rename_user_form)
+selected_row.map(set_user_sub_form)
+selected_row.map(unlink_user_btn)
+
+
+def add_lomas_user(new_user: User) -> ResultE:
+    # Dex is only changed once lomas accepted the change, so a refused user is not left in Dex.
+    return query_lomas_auth("/users", httpx2.post, json=new_user.model_dump(mode="json")).bind(
+        lambda _: call_if_dex(  # We keep the Maybe so that we only add dex user if DexConfig
+            partial(
+                add_dex_user,
+                user_name=new_user.id.name,
+                user_email=new_user.id.email,
+                user_password=new_user.id.client_secret,
+            )
         )
     )
-
-    return Fold.collect([add_lomas_user_res, add_dex_user_res], Success("Success"))
 
 
 def drop_lomas_collection(collection_name: str) -> ResultE[httpx2.Response]:
@@ -261,8 +321,12 @@ with st.form("Add user"):
     submit = st.form_submit_button()
 
 if submit:
+    # Also checked by the server, but here we can name the user holding the email.
+    email_owners = get_user_df().map(lambda udf: dict(zip(udf.Email, udf.Name, strict=True))).value_or({})
     if au_username in list_users():
         st.warning(f"User {au_username} already in the database.")
+    elif au_email in email_owners:
+        st.warning(f"Email {au_email} already used by user {email_owners[au_email]}.")
     elif au_username and au_email:
         new_user = User(
             id=UserId(name=au_username, email=au_email, client_secret=au_password),
@@ -286,27 +350,29 @@ u_clean = st.toggle("Remove all current users")
 u_overwrite = st.toggle("Overwrite existing users")
 
 if u_file and st.button("Import"):
-    query_lomas_auth(
+    import_res: ResultE = query_lomas_auth(
         "/usersfile", httpx2.post, json={"clean": u_clean, "overwrite": u_overwrite}, files={"file": u_file}
-    ).alt(lambda e: st.error(f"Failed to import collection because {e}"))
+    ).alt(lambda e: f"Failed to import collection because {e}")
 
-    # Reset cursor to start of file
-    u_file.seek(0)
-
-    add_dex_users_res: ResultE = flow(
-        call_if_dex(
+    def import_dex_users(_: object) -> ResultE:
+        # Reset cursor to start of file
+        u_file.seek(0)
+        return call_if_dex(
             partial(
                 add_dex_users,
                 user_list=UserCollection(**yaml.safe_load(u_file)),
                 clean=u_clean,
                 overwrite=u_clean,  # TODO u_file does not resolve
             )
-        ),  # Result
-        alt(lambda e: st.error(f"Failed to create dex users because: {e}")),
-    )
+        ).alt(lambda e: f"Users imported in lomas, but failed to create dex users because: {e}")
 
-    st.success("Users imported")
-    [st.toast(f"(+) **{username}**") for username in list_users()]
+    # Dex is only changed once lomas accepted the import.
+    match import_res.bind(import_dex_users):
+        case Failure(msg):
+            st.error(msg)
+        case Success(_):
+            st.success("Users imported")
+            [st.toast(f"(+) **{username}**") for username in list_users()]
 
 
 st.divider()
@@ -424,17 +490,18 @@ with col1:
     )
 
 with col2:
+    user_d: ResultE[User] = user_select_d.bind(lambda username: get_users().bind(find_user(username)))
     ds_select_d: ResultE[str] = (
-        user_select_d.bind(lambda username: get_users().bind(find_user(username)))
-        .alt(st.warning)
-        .map(lambda user_ds_list: [ds.dataset_name for ds in user_ds_list])
+        user_d.alt(st.warning)
+        .map(lambda user: [ds.dataset_name for ds in user.datasets.values()])
         .map(lambda user_ds_list: st.selectbox("Dataset", user_ds_list, key="ds_select_d"))
         .map(Maybe.from_optional)
         .bind(maybe_to_result)
     )
 
 
-def delete_username_menu(username: str) -> None:
+def delete_username_menu(user: User) -> None:
+    username = user.id.name
     st.subheader("**Delete User**")
     with st.form("Delete User"):
         submit = st.form_submit_button(f"delete {username}", type="primary")
@@ -442,14 +509,10 @@ def delete_username_menu(username: str) -> None:
     if submit:
 
         def delete_lomas_user() -> ResultE:
-            delete_lomas_user_res: ResultE = query_lomas_auth(f"/users/{username}", httpx2.delete)
-            delete_dex_user_res: ResultE = call_if_dex(
-                partial(
-                    del_dex_user,
-                    user_name=username,
-                )
+            # Dex is only changed once lomas accepted the change.
+            return query_lomas_auth(f"/users/{user.id.uid}", httpx2.delete).bind(
+                lambda _: call_if_dex(partial(del_dex_user, user_name=username))
             )
-            return Fold.collect([delete_lomas_user_res, delete_dex_user_res], Success("User deleted"))
 
         confirm_delete(
             f"Are you sure you want to delete user **{username}**?",
@@ -458,10 +521,11 @@ def delete_username_menu(username: str) -> None:
         )
 
 
-user_select_d.map(delete_username_menu)
+user_d.map(delete_username_menu)
 
 
-def delete_dataset_menu(username: str, ds_name: str) -> None:
+def delete_dataset_menu(user: User, ds_name: str) -> None:
+    username = user.id.name
     cols = st.columns(2)
     with cols[0]:
         st.subheader("**Remove dataset from user**")
@@ -472,7 +536,7 @@ def delete_dataset_menu(username: str, ds_name: str) -> None:
             confirm_delete(
                 f"Remove dataset **{ds_name}** from user **{username}**?",
                 lambda: query_lomas_auth(
-                    f"/users/{username}/dataset/del",
+                    f"/users/{user.id.uid}/dataset/del",
                     httpx2.patch,
                     json=LomasRequestModel(dataset_name=ds_name).model_dump(),
                 ),
@@ -480,7 +544,7 @@ def delete_dataset_menu(username: str, ds_name: str) -> None:
             )
 
 
-user_select_d.map(lambda username: ds_select_d.map(lambda ds_name: delete_dataset_menu(username, ds_name)))
+user_d.map(lambda user: ds_select_d.map(lambda ds_name: delete_dataset_menu(user, ds_name)))
 
 
 def confirm_delete_dataset(ds_name: str) -> None:
@@ -509,9 +573,8 @@ with col1:
     if st.button("Delete all Users", type="primary", key="delete_all_users"):
 
         def del_all_lomas_users() -> ResultE:
-            delete_lomas_users_res: ResultE = drop_lomas_collection(TK.USERS)
-            delete_dex_users_res: ResultE = call_if_dex(del_all_dex_users)
-            return Fold.collect([delete_lomas_users_res, delete_dex_users_res], Success("Users deleted"))
+            # Dex is only changed once lomas accepted the change.
+            return drop_lomas_collection(TK.USERS).bind(lambda _: call_if_dex(del_all_dex_users))
 
         confirm_delete(
             "Are you sure you want to delete ALL USERS?",

@@ -115,7 +115,7 @@ log_format = "%(asctime)s %(levelname)s %(message)s" # Make sure log timestamps 
 log_cli = false # Change to true for live logs (no equivalent cli option)
 # syntax = action:message:category:module:line (@docs.python.org/3/library/warnings.html)
 filterwarnings = [
-  "ignore::DeprecationWarning:(jupyter_client|aio_pika).*:"
+  "ignore::DeprecationWarning:aio_pika.*:"
 ]
 addopts = [
   "--import-mode=importlib"

@@ -41,7 +41,7 @@ in
           LOMAS_OTEL_PORT=${config.ports.otlp.grpc}
 
           # Client
-          LOMAS_CLIENT_PORT=${config.ports.jupyter}
+          LOMAS_CLIENT_PORT=${config.ports.marimo}
           EOF
         '';
       };

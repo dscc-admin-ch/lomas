@@ -59,10 +59,10 @@ in
       description = "Default Streamlit port (Unofficial)";
     };
 
-    ports.jupyter = lib.mkOption {
+    ports.marimo = lib.mkOption {
       type = portStr;
-      default = 8888;
-      description = "Default (local) Jupyter Server port";
+      default = 2718;
+      description = "Default (local) marimo editor port";
     };
 
   };

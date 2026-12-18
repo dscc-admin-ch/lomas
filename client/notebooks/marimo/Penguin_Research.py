@@ -27,13 +27,6 @@ def _(mo):
 
 @app.cell
 def _():
-    from IPython.display import JSON
-
-    return (JSON,)
-
-
-@app.cell
-def _():
     # magic command not supported in marimo; please file an issue to add support
     # %%capture
     # #!pip install lomas-client
@@ -109,9 +102,9 @@ def _(mo):
 
 
 @app.cell
-def _(JSON, client):
+def _(client, mo):
     penguin_metadata = client.get_dataset_metadata()
-    JSON(penguin_metadata)
+    mo.json(penguin_metadata)
     return (penguin_metadata,)
 
 

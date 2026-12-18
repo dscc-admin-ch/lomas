@@ -43,7 +43,7 @@ in
     serverHostAddr = "localhost";
     serverBindIp = "localhost";
     dashboard.host = "localhost";
-    client.jupyter = {
+    client.marimo = {
       password = null; # "dprocks";
     };
   };

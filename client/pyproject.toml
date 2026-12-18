@@ -37,7 +37,6 @@ classifiers = [
 ]
 dependencies = [
   "lomas-core==0.6.0b1",
-  "jupyter>=1.1",
   "authlib>=1.6.7",
   "seaborn>=0.13",
   "marimo>=0.25.2"

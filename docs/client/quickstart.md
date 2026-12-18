@@ -30,7 +30,7 @@ from lomas_client import Client
 # The following would usually be set in the environment by a system administrator
 # and be tranparent to lomas users.
 # Uncomment them if you are running against a Kubernetes deployment.
-# They have already been set for you if you are running locally within a devenv or the Jupyter lab set up by Docker compose.
+# They have already been set for you if you are running locally within a devenv or the marimo editor set up by Docker compose.
 
 import os
 # os.environ["LOMAS_CLIENT_APP_URL"] = "https://lomas.example.com:443"

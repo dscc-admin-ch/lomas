@@ -19,6 +19,10 @@ from lomas_core.utils import url_append
 
 logger = get_lomas_logger(__name__)
 
+# Errors of a failed token refresh, after which the client authorizes again.
+# HTTPError: dex answers 500 when it cannot link the token to an existing user.
+TOKEN_REFRESH_ERRORS = (OAuth2Error, OAuthError, requests.HTTPError)
+
 
 class LomasHttpClient:
     """A client for interacting with the Lomas API."""
@@ -46,9 +50,8 @@ class LomasHttpClient:
 
         try:
             self._oauth2_session.refresh_token()
-        except (OAuth2Error, OAuthError, AttributeError, requests.HTTPError):
+        except (*TOKEN_REFRESH_ERRORS, AttributeError):
             # Fallback to authorize
-            # We catch http errors because dex fails when it cannot link a token to existing user.
             # We catch attribute error in case the token is none
             self._authorize()
 
@@ -167,7 +170,7 @@ class LomasHttpClient:
                 headers=self.headers,
                 timeout=(CONNECT_TIMEOUT, read_timeout),
             )
-        except OAuth2Error:
+        except TOKEN_REFRESH_ERRORS:
             # Handle expired refresh token
             self._authorize()
 
@@ -188,7 +191,7 @@ class LomasHttpClient:
                     headers=self.headers,
                     timeout=(CONNECT_TIMEOUT),
                 ).json()
-            except OAuth2Error:
+            except TOKEN_REFRESH_ERRORS:
                 # Handle expired refresh token
                 self._authorize()
                 job_query = self._oauth2_session.get(

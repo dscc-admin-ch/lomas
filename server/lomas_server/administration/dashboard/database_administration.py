@@ -7,7 +7,6 @@ import pandas as pd
 import streamlit as st
 import yaml
 from returns.converters import maybe_to_result
-from returns.iterables import Fold
 from returns.maybe import Maybe, Some
 from returns.pipeline import flow
 from returns.pointfree import alt, bind, bind_result, lash, map_
@@ -268,20 +267,17 @@ selected_row.map(unlink_user_btn)
 
 
 def add_lomas_user(new_user: User) -> ResultE:
-    add_lomas_user_res: ResultE = query_lomas_auth(
-        "/users", httpx2.post, json=new_user.model_dump(mode="json")
-    )
-
-    add_dex_user_res: ResultE = call_if_dex(  # We keep the Maybe so that we only add dex user if DexConfig
-        partial(
-            add_dex_user,
-            user_name=new_user.id.name,
-            user_email=new_user.id.email,
-            user_password=new_user.id.client_secret,
+    # Dex is only changed once lomas accepted the change, so a refused user is not left in Dex.
+    return query_lomas_auth("/users", httpx2.post, json=new_user.model_dump(mode="json")).bind(
+        lambda _: call_if_dex(  # We keep the Maybe so that we only add dex user if DexConfig
+            partial(
+                add_dex_user,
+                user_name=new_user.id.name,
+                user_email=new_user.id.email,
+                user_password=new_user.id.client_secret,
+            )
         )
     )
-
-    return Fold.collect([add_lomas_user_res, add_dex_user_res], Success("Success"))
 
 
 def drop_lomas_collection(collection_name: str) -> ResultE[httpx2.Response]:
@@ -345,27 +341,29 @@ u_clean = st.toggle("Remove all current users")
 u_overwrite = st.toggle("Overwrite existing users")
 
 if u_file and st.button("Import"):
-    query_lomas_auth(
+    import_res: ResultE = query_lomas_auth(
         "/usersfile", httpx2.post, json={"clean": u_clean, "overwrite": u_overwrite}, files={"file": u_file}
-    ).alt(lambda e: st.error(f"Failed to import collection because {e}"))
+    ).alt(lambda e: f"Failed to import collection because {e}")
 
-    # Reset cursor to start of file
-    u_file.seek(0)
-
-    add_dex_users_res: ResultE = flow(
-        call_if_dex(
+    def import_dex_users(_: object) -> ResultE:
+        # Reset cursor to start of file
+        u_file.seek(0)
+        return call_if_dex(
             partial(
                 add_dex_users,
                 user_list=UserCollection(**yaml.safe_load(u_file)),
                 clean=u_clean,
                 overwrite=u_clean,  # TODO u_file does not resolve
             )
-        ),  # Result
-        alt(lambda e: st.error(f"Failed to create dex users because: {e}")),
-    )
+        ).alt(lambda e: f"Users imported in lomas, but failed to create dex users because: {e}")
 
-    st.success("Users imported")
-    [st.toast(f"(+) **{username}**") for username in list_users()]
+    # Dex is only changed once lomas accepted the import.
+    match import_res.bind(import_dex_users):
+        case Failure(msg):
+            st.error(msg)
+        case Success(_):
+            st.success("Users imported")
+            [st.toast(f"(+) **{username}**") for username in list_users()]
 
 
 st.divider()
@@ -502,14 +500,10 @@ def delete_username_menu(user: User) -> None:
     if submit:
 
         def delete_lomas_user() -> ResultE:
-            delete_lomas_user_res: ResultE = query_lomas_auth(f"/users/{user.id.uid}", httpx2.delete)
-            delete_dex_user_res: ResultE = call_if_dex(
-                partial(
-                    del_dex_user,
-                    user_name=username,
-                )
+            # Dex is only changed once lomas accepted the change.
+            return query_lomas_auth(f"/users/{user.id.uid}", httpx2.delete).bind(
+                lambda _: call_if_dex(partial(del_dex_user, user_name=username))
             )
-            return Fold.collect([delete_lomas_user_res, delete_dex_user_res], Success("User deleted"))
 
         confirm_delete(
             f"Are you sure you want to delete user **{username}**?",
@@ -570,9 +564,8 @@ with col1:
     if st.button("Delete all Users", type="primary", key="delete_all_users"):
 
         def del_all_lomas_users() -> ResultE:
-            delete_lomas_users_res: ResultE = drop_lomas_collection(TK.USERS)
-            delete_dex_users_res: ResultE = call_if_dex(del_all_dex_users)
-            return Fold.collect([delete_lomas_users_res, delete_dex_users_res], Success("Users deleted"))
+            # Dex is only changed once lomas accepted the change.
+            return drop_lomas_collection(TK.USERS).bind(lambda _: call_if_dex(del_all_dex_users))
 
         confirm_delete(
             "Are you sure you want to delete ALL USERS?",
